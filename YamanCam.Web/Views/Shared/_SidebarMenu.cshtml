@@ -5,7 +5,7 @@
     bool Allowed(string code) => allowedScreenCodes.Contains(code);
     var showTanimlar = Allowed("AppCompanies") || Allowed("AppWorkPlaces") || Allowed("AppVatDefinitions") || Allowed("AppVatWithholdingDefinitions");
     var showFaturalar = Allowed("AppPurchaseInvoices") || Allowed("AppPurchaseReturnInvoices") || Allowed("AppSalesInvoices") || Allowed("AppSalesReturnInvoices") || Allowed("AppCustomsFreightInvoices");
-    var showMuhasebeIslemleri = Allowed("AppPaymentVouchers") || Allowed("AppReceiptVouchers") || Allowed("AppJournalVouchers");
+    var showMuhasebeIslemleri = Allowed("AppPaymentVouchers") || Allowed("AppReceiptVouchers") || Allowed("AppJournalVouchers") || Allowed("AppCurrencyValuations");
     var showMuhasebe = Allowed("AppAccountPlans") || showFaturalar || showMuhasebeIslemleri;
 }
 @* AnaMenu.dfm — sol agac menusu (yalnizca yapi, icerik henuz baglanmadi) *@
@@ -27,6 +27,10 @@
       @if (Allowed("AppSettings"))
       {
         <li><a class="app-menu-link" asp-controller="AppSettings" asp-action="Index">Ayarlar</a></li>
+      }
+      @if (Allowed("AppPeriodTransfers"))
+      {
+        <li><a class="app-menu-link" asp-controller="AppPeriodTransfers" asp-action="Index">Dönem Devri</a></li>
       }
       @if (showTanimlar)
       {
@@ -185,6 +189,10 @@
             {
               <li><a class="app-menu-link" asp-controller="AppJournalVouchers" asp-action="Index">Mahsup Fisi</a></li>
             }
+            @if (Allowed("AppCurrencyValuations"))
+            {
+              <li><a class="app-menu-link" asp-controller="AppCurrencyValuations" asp-action="Index">Kur Degerlemesi</a></li>
+            }
           </ul>
         </li>
       }
@@ -202,10 +210,20 @@
           Stok Raporlari
         </button>
         <ul class="collapse app-menu-sub" id="menuRaporStok">
-          <li><a class="app-menu-link" href="#">Stok Hareketleri</a></li>
+          @if (Allowed("AppStockMovementReports"))
+          {
+            <li><a class="app-menu-link" asp-controller="AppStockMovementReports" asp-action="Index">Stok Hareketleri</a></li>
+          }
           <li><a class="app-menu-link" href="#">Donem Sonu Raporu Birim</a></li>
           <li><a class="app-menu-link" href="#">Donem Sonu Raporu Birim Eksiler</a></li>
-          <li><a class="app-menu-link" href="#">Donem Sonu Birim Uretim Maliyet</a></li>
+          @if (Allowed("AppProductionYieldReports"))
+          {
+            <li><a class="app-menu-link" asp-controller="AppProductionYieldReports" asp-action="Index">Uretim Randiman</a></li>
+          }
+          @if (Allowed("AppProductionCostReports"))
+          {
+            <li><a class="app-menu-link" asp-controller="AppProductionCostReports" asp-action="Index">Donem Sonu Birim Uretim Maliyet</a></li>
+          }
           <li><a class="app-menu-link" href="#">Donem Sonu Birim Uretim Maliyet Tumu</a></li>
         </ul>
       </li>
@@ -214,7 +232,10 @@
           Cari Raporlar
         </button>
         <ul class="collapse app-menu-sub" id="menuRaporCari">
-          <li><a class="app-menu-link" href="#">Cari Extre</a></li>
+          @if (Allowed("AppAccountStatementReports"))
+          {
+            <li><a class="app-menu-link" asp-controller="AppAccountStatementReports" asp-action="Index">Cari Extre</a></li>
+          }
         </ul>
       </li>
       <li class="app-menu-group">
@@ -249,7 +270,10 @@
           Mizan Raporlari
         </button>
         <ul class="collapse app-menu-sub" id="menuRaporMizan">
-          <li><a class="app-menu-link" href="#">Mizan</a></li>
+          @if (Allowed("AppTrialBalanceReports"))
+          {
+            <li><a class="app-menu-link" asp-controller="AppTrialBalanceReports" asp-action="Index">Mizan</a></li>
+          }
         </ul>
       </li>
       <li class="app-menu-group">
@@ -257,7 +281,10 @@
           Donem Sonu Raporlari
         </button>
         <ul class="collapse app-menu-sub" id="menuRaporDonemSonu">
-          <li><a class="app-menu-link" href="#">Stok Durum</a></li>
+          @if (Allowed("AppStockStatusReports"))
+          {
+            <li><a class="app-menu-link" asp-controller="AppStockStatusReports" asp-action="Index">Stok Durum</a></li>
+          }
         </ul>
       </li>
     </ul>

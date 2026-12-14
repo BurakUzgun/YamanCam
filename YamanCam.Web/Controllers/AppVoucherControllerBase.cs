@@ -356,6 +356,16 @@ public abstract class AppVoucherControllerBase : Controller
             ModelState.AddModelError(nameof(vm.CurrencyCode), "Geçersiz döviz kodu.");
         }
 
+        if (vm.CurrencyCode == "TRY")
+        {
+            vm.ExchangeRate = 1m;
+            ModelState.Remove(nameof(vm.ExchangeRate));
+        }
+        else if (vm.ExchangeRate <= 0)
+        {
+            ModelState.AddModelError(nameof(vm.ExchangeRate), "Dövizli fişte kur sıfırdan büyük olmalıdır.");
+        }
+
         var codeExists = await _context.AppJournalVouchers.AnyAsync(x =>
             x.VoucherType == VoucherType && x.VoucherNo == vm.VoucherNo && x.RecId != vm.RecId);
         if (codeExists)
@@ -497,7 +507,8 @@ public abstract class AppVoucherControllerBase : Controller
             CompanyId = entity.CompanyId,
             WorkPlaceId = entity.WorkPlaceId,
             Description = entity.Description,
-            CurrencyCode = entity.CurrencyCode
+            CurrencyCode = entity.CurrencyCode,
+            ExchangeRate = entity.ExchangeRate == 0 ? 1m : entity.ExchangeRate
         };
 
         if (RequiresCashBankAccount)
@@ -514,8 +525,8 @@ public abstract class AppVoucherControllerBase : Controller
                     LineNo = x.LineNo,
                     AccountId = x.AccountId,
                     Description = x.Description,
-                    DebitAmount = x.DebitAmount,
-                    CreditAmount = x.CreditAmount
+                    DebitAmount = x.CurrencyDebitAmount,
+                    CreditAmount = x.CurrencyCreditAmount
                 })
                 .ToList();
         }
@@ -529,8 +540,8 @@ public abstract class AppVoucherControllerBase : Controller
                     LineNo = x.LineNo,
                     AccountId = x.AccountId,
                     Description = x.Description,
-                    DebitAmount = x.DebitAmount,
-                    CreditAmount = x.CreditAmount
+                    DebitAmount = x.CurrencyDebitAmount,
+                    CreditAmount = x.CurrencyCreditAmount
                 })
                 .ToList();
         }
@@ -546,6 +557,7 @@ public abstract class AppVoucherControllerBase : Controller
         entity.WorkPlaceId = vm.WorkPlaceId;
         entity.Description = string.IsNullOrWhiteSpace(vm.Description) ? null : vm.Description.Trim();
         entity.CurrencyCode = vm.CurrencyCode;
+        entity.ExchangeRate = vm.CurrencyCode == "TRY" ? 1m : vm.ExchangeRate;
 
         if (RequiresCashBankAccount)
         {
@@ -560,33 +572,56 @@ public abstract class AppVoucherControllerBase : Controller
         }
     }
 
+    /// <summary>
+    /// Satırları kaydeder. Ekranda girilen Borç/Alacak fiş dövizindedir ve
+    /// CurrencyDebitAmount/CurrencyCreditAmount alanlarına yazılır; TL karşılığı
+    /// (DebitAmount/CreditAmount) tutar x kur olarak 2 haneye yuvarlanır. Mahsup
+    /// fişinde yuvarlamadan doğan kuruş farkı en büyük satıra eklenerek TL tarafı
+    /// da dengede tutulur.
+    /// </summary>
     private void ApplyLines(AppJournalVoucher entity, AppJournalVoucherEditViewModel vm)
     {
+        var isTry = vm.CurrencyCode == "TRY";
+        var rate = isTry ? 1m : vm.ExchangeRate;
+        decimal ToTry(decimal amount) => isTry ? amount : Math.Round(amount * rate, 2, MidpointRounding.AwayFromZero);
+
         if (RequiresCashBankAccount)
         {
-            var counterTotal = vm.Lines.Sum(x => IsTahsilat ? x.CreditAmount : x.DebitAmount);
+            var counterLines = vm.Lines
+                .Select(line =>
+                {
+                    var amount = IsTahsilat ? line.CreditAmount : line.DebitAmount;
+                    return new { line, amount, amountTry = ToTry(amount) };
+                })
+                .ToList();
+
+            var counterTotal = counterLines.Sum(x => x.amount);
+            var counterTotalTry = counterLines.Sum(x => x.amountTry);
 
             entity.Lines.Add(new AppJournalVoucherLine
             {
                 LineNo = 1,
                 AccountId = vm.CashBankAccountId!.Value,
                 Description = "Kasa/Banka",
-                DebitAmount = IsTahsilat ? counterTotal : 0,
-                CreditAmount = IsTahsilat ? 0 : counterTotal,
+                DebitAmount = IsTahsilat ? counterTotalTry : 0,
+                CreditAmount = IsTahsilat ? 0 : counterTotalTry,
+                CurrencyDebitAmount = IsTahsilat ? counterTotal : 0,
+                CurrencyCreditAmount = IsTahsilat ? 0 : counterTotal,
                 CreatedDate = DateTime.UtcNow
             });
 
             var lineNo = 2;
-            foreach (var line in vm.Lines)
+            foreach (var item in counterLines)
             {
-                var amount = IsTahsilat ? line.CreditAmount : line.DebitAmount;
                 entity.Lines.Add(new AppJournalVoucherLine
                 {
                     LineNo = lineNo++,
-                    AccountId = line.AccountId,
-                    Description = string.IsNullOrWhiteSpace(line.Description) ? null : line.Description.Trim(),
-                    DebitAmount = IsTahsilat ? 0 : amount,
-                    CreditAmount = IsTahsilat ? amount : 0,
+                    AccountId = item.line.AccountId,
+                    Description = string.IsNullOrWhiteSpace(item.line.Description) ? null : item.line.Description.Trim(),
+                    DebitAmount = IsTahsilat ? 0 : item.amountTry,
+                    CreditAmount = IsTahsilat ? item.amountTry : 0,
+                    CurrencyDebitAmount = IsTahsilat ? 0 : item.amount,
+                    CurrencyCreditAmount = IsTahsilat ? item.amount : 0,
                     CreatedDate = DateTime.UtcNow
                 });
             }
@@ -594,18 +629,44 @@ public abstract class AppVoucherControllerBase : Controller
             return;
         }
 
+        var newLines = new List<AppJournalVoucherLine>();
         foreach (var line in vm.Lines)
         {
-            entity.Lines.Add(new AppJournalVoucherLine
+            newLines.Add(new AppJournalVoucherLine
             {
                 LineNo = line.LineNo,
                 AccountId = line.AccountId,
                 Description = string.IsNullOrWhiteSpace(line.Description) ? null : line.Description.Trim(),
-                DebitAmount = line.DebitAmount,
-                CreditAmount = line.CreditAmount,
+                DebitAmount = ToTry(line.DebitAmount),
+                CreditAmount = ToTry(line.CreditAmount),
+                CurrencyDebitAmount = line.DebitAmount,
+                CurrencyCreditAmount = line.CreditAmount,
                 CreatedDate = DateTime.UtcNow
             });
         }
+
+        var tryDifference = newLines.Sum(x => x.DebitAmount) - newLines.Sum(x => x.CreditAmount);
+        if (tryDifference != 0)
+        {
+            if (tryDifference > 0)
+            {
+                var target = newLines.Where(x => x.CreditAmount > 0).OrderByDescending(x => x.CreditAmount).FirstOrDefault();
+                if (target is not null)
+                {
+                    target.CreditAmount += tryDifference;
+                }
+            }
+            else
+            {
+                var target = newLines.Where(x => x.DebitAmount > 0).OrderByDescending(x => x.DebitAmount).FirstOrDefault();
+                if (target is not null)
+                {
+                    target.DebitAmount += -tryDifference;
+                }
+            }
+        }
+
+        entity.Lines.AddRange(newLines);
     }
 
     private static string BuildAuditValue(AppJournalVoucher entity)

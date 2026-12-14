@@ -41,6 +41,9 @@ builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<IAppLogService, AppLogService>();
 builder.Services.AddScoped<IUserRightService, UserRightService>();
 builder.Services.AddScoped<IAppSettingService, AppSettingService>();
+builder.Services.AddScoped<IStockMovementService, StockMovementService>();
+builder.Services.AddScoped<IAccountMovementService, AccountMovementService>();
+builder.Services.AddScoped<IPeriodTransferService, PeriodTransferService>();
 builder.Services.AddHostedService<LicenseDailyCheckHostedService>();
 builder.Services.AddDbContext<ApplicationDbContext>((serviceProvider, options) =>
 {

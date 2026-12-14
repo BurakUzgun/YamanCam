@@ -16,6 +16,7 @@
     int Dec(string key) => NumberFormatHelper.Get(kusurat, key);
     var amountDec = Dec($"Yeni {entityLabel} Tutar");
     var totalDec = Dec($"Yeni {entityLabel} Toplam");
+    var isForeign = !string.Equals(Model.CurrencyCode, "TRY", StringComparison.OrdinalIgnoreCase);
 }
 
 <div class="card border-0 shadow-sm">
@@ -51,6 +52,11 @@
                         <option value="GBP">GBP</option>
                     </select>
                     <span asp-validation-for="CurrencyCode" class="text-danger"></span>
+                </div>
+                <div class="col-md-2 fx-col @(isForeign ? "" : "d-none")">
+                    <label asp-for="ExchangeRate" class="form-label"></label>
+                    <input asp-for="ExchangeRate" type="number" step="any" min="0" class="form-control text-end" value="@Model.ExchangeRate.ToString("0.##########", CultureInfo.InvariantCulture)" />
+                    <span asp-validation-for="ExchangeRate" class="text-danger"></span>
                 </div>
                 @if (requiresCashBank)
                 {
@@ -92,7 +98,8 @@
                             <tr>
                                 <th style="min-width:260px;">Karşı Hesap</th>
                                 <th>Açıklama</th>
-                                <th style="width:160px;" class="text-end">Tutar</th>
+                                <th style="width:160px;" class="text-end">Tutar <span class="fx-col fx-code @(isForeign ? "" : "d-none")">(@Model.CurrencyCode)</span></th>
+                                <th style="width:160px;" class="text-end fx-col @(isForeign ? "" : "d-none")">TL Karşılığı</th>
                                 <th style="width:50px;"></th>
                             </tr>
                         </thead>
@@ -112,6 +119,7 @@
                                     </td>
                                     <td><input type="text" name="Lines[@i].Description" class="form-control form-control-sm" value="@Model.Lines[i].Description" /></td>
                                     <td><input type="number" step="any" min="0" name="Lines[@i].@amountFieldName" class="form-control form-control-sm text-end line-amount" value="@((isTahsilat ? Model.Lines[i].CreditAmount : Model.Lines[i].DebitAmount).ToString("F" + amountDec, CultureInfo.InvariantCulture))" /></td>
+                                    <td class="text-end fx-col line-try @(isForeign ? "" : "d-none")"></td>
                                     <td class="text-center">
                                         <button type="button" class="btn btn-sm btn-outline-danger line-remove">&times;</button>
                                     </td>
@@ -123,6 +131,7 @@
                                 <th class="text-end">Toplam</th>
                                 <th></th>
                                 <th class="text-end" id="totalAmountCell">@(0m.ToString(NumberFormatHelper.Format(totalDec)))</th>
+                                <th class="text-end fx-col @(isForeign ? "" : "d-none")" id="totalTryCell"></th>
                                 <th></th>
                             </tr>
                         </tfoot>
@@ -139,8 +148,10 @@
                             <tr>
                                 <th style="min-width:260px;">Hesap</th>
                                 <th>Açıklama</th>
-                                <th style="width:140px;" class="text-end">Borç</th>
-                                <th style="width:140px;" class="text-end">Alacak</th>
+                                <th style="width:140px;" class="text-end">Borç <span class="fx-col fx-code @(isForeign ? "" : "d-none")">(@Model.CurrencyCode)</span></th>
+                                <th style="width:140px;" class="text-end">Alacak <span class="fx-col fx-code @(isForeign ? "" : "d-none")">(@Model.CurrencyCode)</span></th>
+                                <th style="width:130px;" class="text-end fx-col @(isForeign ? "" : "d-none")">TL Borç</th>
+                                <th style="width:130px;" class="text-end fx-col @(isForeign ? "" : "d-none")">TL Alacak</th>
                                 <th style="width:50px;"></th>
                             </tr>
                         </thead>
@@ -161,6 +172,8 @@
                                     <td><input type="text" name="Lines[@i].Description" class="form-control form-control-sm" value="@Model.Lines[i].Description" /></td>
                                     <td><input type="number" step="any" min="0" name="Lines[@i].DebitAmount" class="form-control form-control-sm text-end line-debit" value="@Model.Lines[i].DebitAmount.ToString("F" + totalDec, CultureInfo.InvariantCulture)" /></td>
                                     <td><input type="number" step="any" min="0" name="Lines[@i].CreditAmount" class="form-control form-control-sm text-end line-credit" value="@Model.Lines[i].CreditAmount.ToString("F" + totalDec, CultureInfo.InvariantCulture)" /></td>
+                                    <td class="text-end fx-col line-try-debit @(isForeign ? "" : "d-none")"></td>
+                                    <td class="text-end fx-col line-try-credit @(isForeign ? "" : "d-none")"></td>
                                     <td class="text-center">
                                         <button type="button" class="btn btn-sm btn-outline-danger line-remove">&times;</button>
                                     </td>
@@ -172,10 +185,12 @@
                                 <th colspan="2" class="text-end">Toplam</th>
                                 <th class="text-end" id="totalDebitCell">@(0m.ToString(NumberFormatHelper.Format(totalDec)))</th>
                                 <th class="text-end" id="totalCreditCell">@(0m.ToString(NumberFormatHelper.Format(totalDec)))</th>
+                                <th class="text-end fx-col @(isForeign ? "" : "d-none")" id="totalTryDebitCell"></th>
+                                <th class="text-end fx-col @(isForeign ? "" : "d-none")" id="totalTryCreditCell"></th>
                                 <th></th>
                             </tr>
                             <tr id="balanceWarningRow" class="d-none">
-                                <td colspan="5" class="text-danger small">Fiş dengede değil, borç ve alacak toplamları eşit olmalıdır.</td>
+                                <td colspan="7" class="text-danger small">Fiş dengede değil, borç ve alacak toplamları eşit olmalıdır.</td>
                             </tr>
                         </tfoot>
                     </table>
@@ -205,6 +220,56 @@
 
 @section Scripts {
     <partial name="_ValidationScriptsPartial" />
+    <script>
+        /* Döviz seçimi: TRY dışında kur alanı ve TL karşılığı sütunları görünür.
+           Satır tutarları fiş dövizinde girilir, TL = tutar x kur (2 hane). */
+        window.voucherFx = (function () {
+            var currencySelect = document.getElementById('CurrencyCode');
+            var rateInput = document.getElementById('ExchangeRate');
+            var listeners = [];
+
+            function isForeign() {
+                return currencySelect && currencySelect.value !== 'TRY';
+            }
+
+            function rate() {
+                if (!isForeign()) return 1;
+                return parseFloat(rateInput && rateInput.value) || 0;
+            }
+
+            function toTry(amount) {
+                return Math.round((amount * rate() + Number.EPSILON) * 100) / 100;
+            }
+
+            function formatTry(value) {
+                return value.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+            }
+
+            function refresh() {
+                var foreign = isForeign();
+                document.querySelectorAll('.fx-col').forEach(function (el) {
+                    el.classList.toggle('d-none', !foreign);
+                });
+                document.querySelectorAll('.fx-code').forEach(function (el) {
+                    el.textContent = '(' + (currencySelect ? currencySelect.value : '') + ')';
+                });
+                if (!foreign && rateInput) rateInput.value = '1';
+                listeners.forEach(function (fn) { fn(); });
+            }
+
+            if (currencySelect) currencySelect.addEventListener('change', refresh);
+            if (rateInput) rateInput.addEventListener('input', function () { listeners.forEach(function (fn) { fn(); }); });
+
+            return {
+                isForeign: isForeign,
+                toTry: toTry,
+                formatTry: formatTry,
+                onChange: function (fn) { listeners.push(fn); },
+                hiddenClass: function () { return isForeign() ? '' : ' d-none'; },
+                refresh: refresh
+            };
+        })();
+    </script>
     @if (requiresCashBank)
     {
         <script>
@@ -239,11 +304,18 @@
                 }
 
                 function recalcTotal() {
-                    var total = 0;
+                    var total = 0, totalTry = 0;
                     linesBody.querySelectorAll('tr.line-row').forEach(function (row) {
-                        total += parseFloat(row.querySelector('.line-amount').value) || 0;
+                        var amount = parseFloat(row.querySelector('.line-amount').value) || 0;
+                        var amountTry = window.voucherFx.toTry(amount);
+                        total += amount;
+                        totalTry += amountTry;
+                        var tryCell = row.querySelector('.line-try');
+                        if (tryCell) tryCell.textContent = window.voucherFx.formatTry(amountTry);
                     });
                     totalAmountCell.textContent = formatAmount(total);
+                    var totalTryCell = document.getElementById('totalTryCell');
+                    if (totalTryCell) totalTryCell.textContent = window.voucherFx.formatTry(totalTry);
                 }
 
                 function bindRowEvents(row) {
@@ -265,6 +337,7 @@
                         '<select name="Lines[' + idx + '].AccountId" class="form-select form-select-sm line-account">' + buildAccountOptionsHtml() + '</select></td>' +
                         '<td><input type="text" name="Lines[' + idx + '].Description" class="form-control form-control-sm" /></td>' +
                         '<td><input type="number" step="' + amountStep + '" min="0" name="Lines[' + idx + '].' + amountFieldName + '" class="form-control form-control-sm text-end line-amount" value="0" /></td>' +
+                        '<td class="text-end fx-col line-try' + window.voucherFx.hiddenClass() + '"></td>' +
                         '<td class="text-center"><button type="button" class="btn btn-sm btn-outline-danger line-remove">&times;</button></td>';
                     linesBody.appendChild(tr);
                     bindRowEvents(tr);
@@ -273,6 +346,7 @@
 
                 linesBody.querySelectorAll('tr.line-row').forEach(bindRowEvents);
                 addBtn.addEventListener('click', addRow);
+                window.voucherFx.onChange(recalcTotal);
                 recalcTotal();
             })();
         </script>
@@ -313,14 +387,24 @@
 
                 function recalcTotals() {
                     var totalDebit = 0, totalCredit = 0;
+                    var totalTryDebit = 0, totalTryCredit = 0;
                     linesBody.querySelectorAll('tr.line-row').forEach(function (row) {
                         var d = parseFloat(row.querySelector('.line-debit').value) || 0;
                         var c = parseFloat(row.querySelector('.line-credit').value) || 0;
                         totalDebit += d;
                         totalCredit += c;
+                        var dTry = window.voucherFx.toTry(d), cTry = window.voucherFx.toTry(c);
+                        totalTryDebit += dTry;
+                        totalTryCredit += cTry;
+                        var dCell = row.querySelector('.line-try-debit'), cCell = row.querySelector('.line-try-credit');
+                        if (dCell) dCell.textContent = window.voucherFx.formatTry(dTry);
+                        if (cCell) cCell.textContent = window.voucherFx.formatTry(cTry);
                     });
                     totalDebitCell.textContent = formatAmount(totalDebit);
                     totalCreditCell.textContent = formatAmount(totalCredit);
+                    var tdCell = document.getElementById('totalTryDebitCell'), tcCell = document.getElementById('totalTryCreditCell');
+                    if (tdCell) tdCell.textContent = window.voucherFx.formatTry(totalTryDebit);
+                    if (tcCell) tcCell.textContent = window.voucherFx.formatTry(totalTryCredit);
                     var balanced = Math.abs(totalDebit - totalCredit) < 0.005;
                     balanceWarningRow.classList.toggle('d-none', balanced);
                 }
@@ -346,6 +430,8 @@
                         '<td><input type="text" name="Lines[' + idx + '].Description" class="form-control form-control-sm" /></td>' +
                         '<td><input type="number" step="' + lineStep + '" min="0" name="Lines[' + idx + '].DebitAmount" class="form-control form-control-sm text-end line-debit" value="0" /></td>' +
                         '<td><input type="number" step="' + lineStep + '" min="0" name="Lines[' + idx + '].CreditAmount" class="form-control form-control-sm text-end line-credit" value="0" /></td>' +
+                        '<td class="text-end fx-col line-try-debit' + window.voucherFx.hiddenClass() + '"></td>' +
+                        '<td class="text-end fx-col line-try-credit' + window.voucherFx.hiddenClass() + '"></td>' +
                         '<td class="text-center"><button type="button" class="btn btn-sm btn-outline-danger line-remove">&times;</button></td>';
                     linesBody.appendChild(tr);
                     bindRowEvents(tr);
@@ -354,6 +440,7 @@
 
                 linesBody.querySelectorAll('tr.line-row').forEach(bindRowEvents);
                 addBtn.addEventListener('click', addRow);
+                window.voucherFx.onChange(recalcTotals);
                 recalcTotals();
             })();
         </script>

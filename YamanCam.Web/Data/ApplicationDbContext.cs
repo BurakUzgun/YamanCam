@@ -44,6 +44,8 @@ public class ApplicationDbContext : DbContext
     public DbSet<AppProductionVoucherLine> AppProductionVoucherLines => Set<AppProductionVoucherLine>();
     public DbSet<AppStockCount> AppStockCounts => Set<AppStockCount>();
     public DbSet<AppStockCountLine> AppStockCountLines => Set<AppStockCountLine>();
+    public DbSet<AppCurrencyValuation> AppCurrencyValuations => Set<AppCurrencyValuation>();
+    public DbSet<AppCurrencyValuationRate> AppCurrencyValuationRates => Set<AppCurrencyValuationRate>();
     public DbSet<AppStockMerge> AppStockMerges => Set<AppStockMerge>();
     public DbSet<AppProductionDefinition> AppProductionDefinitions => Set<AppProductionDefinition>();
 }

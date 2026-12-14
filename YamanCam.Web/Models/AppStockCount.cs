@@ -20,12 +20,24 @@ public class AppStockCount
 
     public int? WorkPlaceId { get; set; }
 
+    /// <summary>Sayım farkından oluşturulan Sayım Eksiği (Stok Çıkış Fişi).</summary>
+    public int? DifferenceIssueId { get; set; }
+
+    /// <summary>Sayım farkından oluşturulan Sayım Fazlası (Stok Açılış Fişi).</summary>
+    public int? DifferenceOpeningId { get; set; }
+
     public bool? IsActive { get; set; }
 
     public DateTime? CreatedDate { get; set; }
 
     [ForeignKey(nameof(WorkPlaceId))]
     public AppWorkPlace? WorkPlace { get; set; }
+
+    [ForeignKey(nameof(DifferenceIssueId))]
+    public AppStockIssue? DifferenceIssue { get; set; }
+
+    [ForeignKey(nameof(DifferenceOpeningId))]
+    public AppStockOpening? DifferenceOpening { get; set; }
 
     public List<AppStockCountLine> Lines { get; set; } = new();
 }

@@ -48,6 +48,7 @@
                             <th class="sc-col-date">Bitiş Tarihi</th>
                             <th>Şube</th>
                             <th class="text-end">Satır</th>
+                            <th>Fark Fişleri</th>
                             <th></th>
                         </tr>
                         <tr class="table-light">
@@ -55,6 +56,7 @@
                             <th><input type="text" class="form-control form-control-sm column-filter" data-col="1" placeholder="Ara..." /></th>
                             <th><input type="text" class="form-control form-control-sm column-filter" data-col="2" placeholder="Ara..." /></th>
                             <th></th>
+                            <th><input type="text" class="form-control form-control-sm column-filter" data-col="4" placeholder="Ara..." /></th>
                             <th></th>
                         </tr>
                     </thead>
@@ -62,7 +64,7 @@
                         @if (Model.Items.Count == 0)
                         {
                             <tr class="empty-data-row">
-                                <td colspan="5" class="text-center text-muted">Kayıt bulunamadı.</td>
+                                <td colspan="6" class="text-center text-muted">Kayıt bulunamadı.</td>
                             </tr>
                         }
                         else
@@ -74,6 +76,23 @@
                                     <td class="sc-col-date">@item.EndDate.ToString("dd.MM.yyyy")</td>
                                     <td>@(item.WorkPlaceName ?? "-")</td>
                                     <td class="text-end">@item.LineCount</td>
+                                    <td class="small">
+                                        @if (item.DifferenceIssueNo is null && item.DifferenceOpeningNo is null)
+                                        {
+                                            <span class="text-muted">-</span>
+                                        }
+                                        else
+                                        {
+                                            @if (item.DifferenceIssueNo is not null)
+                                            {
+                                                <div class="text-danger">Eksik: @item.DifferenceIssueNo</div>
+                                            }
+                                            @if (item.DifferenceOpeningNo is not null)
+                                            {
+                                                <div class="text-success">Fazla: @item.DifferenceOpeningNo</div>
+                                            }
+                                        }
+                                    </td>
                                     <td class="text-end text-nowrap">
                                         @if (Model.ShowDeleted)
                                         {
@@ -88,6 +107,7 @@
                                         }
                                         else
                                         {
+                                            <a asp-action="Difference" asp-route-id="@item.RecId" class="btn btn-sm btn-outline-secondary">Sayım Farkı</a>
                                             <a asp-action="Edit" asp-route-id="@item.RecId" class="btn btn-sm btn-outline-primary">Düzenle</a>
                                             <form asp-action="Delete" asp-route-id="@item.RecId" method="post" class="d-inline">
                                                 @Html.AntiForgeryToken()
@@ -102,7 +122,7 @@
                                 </tr>
                             }
                             <tr id="stockCountNoFilterResults" class="d-none">
-                                <td colspan="5" class="text-center text-muted">Filtreye uygun kayıt bulunamadı.</td>
+                                <td colspan="6" class="text-center text-muted">Filtreye uygun kayıt bulunamadı.</td>
                             </tr>
                         }
                     </tbody>

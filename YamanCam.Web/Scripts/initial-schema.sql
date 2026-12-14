@@ -3581,3 +3581,171 @@ BEGIN
     VALUES (35, N'YamanCam.Core', N'App_Stock.MergeStockId (Birlestirme Kodu) alani eklendi', SYSUTCDATETIME());
 END
 GO
+
+/* ------------------------------------------------------------------ */
+/* Surum 36 - App_StockCount.DifferenceIssueId / DifferenceOpeningId  */
+/*            Sayim farkindan uretilen Sayim Eksigi (Stok Cikis Fisi) */
+/*            ve Sayim Fazlasi (Stok Acilis Fisi) fislerine baglanti.  */
+/* ------------------------------------------------------------------ */
+IF OBJECT_ID(N'dbo.App_StockCount', N'U') IS NOT NULL AND COL_LENGTH('dbo.App_StockCount', 'DifferenceIssueId') IS NULL
+    ALTER TABLE [dbo].[App_StockCount] ADD [DifferenceIssueId] [int] NULL;
+GO
+
+IF OBJECT_ID(N'dbo.App_StockCount', N'U') IS NOT NULL AND COL_LENGTH('dbo.App_StockCount', 'DifferenceOpeningId') IS NULL
+    ALTER TABLE [dbo].[App_StockCount] ADD [DifferenceOpeningId] [int] NULL;
+GO
+
+IF OBJECT_ID(N'dbo.App_StockCount', N'U') IS NOT NULL
+   AND OBJECT_ID(N'dbo.App_StockIssue', N'U') IS NOT NULL
+   AND NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name = N'FK_App_StockCount_DifferenceIssue')
+BEGIN
+    ALTER TABLE [dbo].[App_StockCount] WITH CHECK
+    ADD CONSTRAINT [FK_App_StockCount_DifferenceIssue]
+    FOREIGN KEY([DifferenceIssueId]) REFERENCES [dbo].[App_StockIssue]([RecId]);
+END
+GO
+
+IF OBJECT_ID(N'dbo.App_StockCount', N'U') IS NOT NULL
+   AND OBJECT_ID(N'dbo.App_StockOpening', N'U') IS NOT NULL
+   AND NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name = N'FK_App_StockCount_DifferenceOpening')
+BEGIN
+    ALTER TABLE [dbo].[App_StockCount] WITH CHECK
+    ADD CONSTRAINT [FK_App_StockCount_DifferenceOpening]
+    FOREIGN KEY([DifferenceOpeningId]) REFERENCES [dbo].[App_StockOpening]([RecId]);
+END
+GO
+
+IF OBJECT_ID(N'dbo.App_SchemaVersion', N'U') IS NOT NULL
+   AND NOT EXISTS (
+       SELECT 1 FROM [dbo].[App_SchemaVersion]
+       WHERE [ScriptName] = N'YamanCam.Core' AND [VersionNo] = 36
+   )
+BEGIN
+    INSERT INTO [dbo].[App_SchemaVersion] ([VersionNo], [ScriptName], [Description], [AppliedUtc])
+    VALUES (36, N'YamanCam.Core', N'App_StockCount sayim farki fis baglantilari eklendi', SYSUTCDATETIME());
+END
+GO
+
+/* ------------------------------------------------------------------ */
+/* Surum 37 - Muhasebe fisleri doviz destegi                           */
+/*            App_JournalVoucher.ExchangeRate (fis kuru),              */
+/*            App_JournalVoucherLine.CurrencyDebitAmount /             */
+/*            CurrencyCreditAmount (fis dovizindeki tutarlar).         */
+/*            DebitAmount / CreditAmount TL karsiligidir.              */
+/*            Mevcut kayitlar: kur 1, doviz tutar = mevcut tutar.      */
+/* ------------------------------------------------------------------ */
+IF OBJECT_ID(N'dbo.App_JournalVoucher', N'U') IS NOT NULL AND COL_LENGTH('dbo.App_JournalVoucher', 'ExchangeRate') IS NULL
+    ALTER TABLE [dbo].[App_JournalVoucher] ADD [ExchangeRate] [decimal](28,10) NOT NULL CONSTRAINT [DF_App_JournalVoucher_ExchangeRate] DEFAULT (1);
+GO
+
+IF OBJECT_ID(N'dbo.App_JournalVoucherLine', N'U') IS NOT NULL AND COL_LENGTH('dbo.App_JournalVoucherLine', 'CurrencyDebitAmount') IS NULL
+BEGIN
+    ALTER TABLE [dbo].[App_JournalVoucherLine] ADD [CurrencyDebitAmount] [decimal](28,10) NOT NULL CONSTRAINT [DF_App_JournalVoucherLine_CurrencyDebitAmount] DEFAULT (0);
+    EXEC(N'UPDATE [dbo].[App_JournalVoucherLine] SET [CurrencyDebitAmount] = [DebitAmount];');
+END
+GO
+
+IF OBJECT_ID(N'dbo.App_JournalVoucherLine', N'U') IS NOT NULL AND COL_LENGTH('dbo.App_JournalVoucherLine', 'CurrencyCreditAmount') IS NULL
+BEGIN
+    ALTER TABLE [dbo].[App_JournalVoucherLine] ADD [CurrencyCreditAmount] [decimal](28,10) NOT NULL CONSTRAINT [DF_App_JournalVoucherLine_CurrencyCreditAmount] DEFAULT (0);
+    EXEC(N'UPDATE [dbo].[App_JournalVoucherLine] SET [CurrencyCreditAmount] = [CreditAmount];');
+END
+GO
+
+IF OBJECT_ID(N'dbo.App_SchemaVersion', N'U') IS NOT NULL
+   AND NOT EXISTS (
+       SELECT 1 FROM [dbo].[App_SchemaVersion]
+       WHERE [ScriptName] = N'YamanCam.Core' AND [VersionNo] = 37
+   )
+BEGIN
+    INSERT INTO [dbo].[App_SchemaVersion] ([VersionNo], [ScriptName], [Description], [AppliedUtc])
+    VALUES (37, N'YamanCam.Core', N'Muhasebe fisleri doviz destegi (kur, doviz tutar)', SYSUTCDATETIME());
+END
+GO
+
+/* ------------------------------------------------------------------ */
+/* Surum 38 - App_CurrencyValuation / App_CurrencyValuationRate        */
+/*            (Kur Degerlemesi: degerleme tarihi, kur farki gelir /    */
+/*             gider hesaplari, olusturulan mahsup fisi baglantisi;    */
+/*             satirlar: doviz kodu + degerleme kuru)                  */
+/* ------------------------------------------------------------------ */
+IF OBJECT_ID(N'dbo.App_CurrencyValuation', N'U') IS NULL
+BEGIN
+    CREATE TABLE [dbo].[App_CurrencyValuation](
+        [RecId]            [int] IDENTITY(1,1) NOT NULL,
+        [ValuationDate]    [datetime2](0) NOT NULL,
+        [GainAccountId]    [int] NOT NULL,
+        [LossAccountId]    [int] NOT NULL,
+        [Description]      [nvarchar](500) NULL,
+        [JournalVoucherId] [int] NULL,
+        [IsActive]         [bit] NULL CONSTRAINT [DF_App_CurrencyValuation_IsActive] DEFAULT (1),
+        [CreatedDate]      [datetime2](0) NULL CONSTRAINT [DF_App_CurrencyValuation_CreatedDate] DEFAULT (SYSUTCDATETIME()),
+        CONSTRAINT [PK_App_CurrencyValuation] PRIMARY KEY CLUSTERED ([RecId] ASC)
+    ) ON [PRIMARY];
+END
+GO
+
+IF OBJECT_ID(N'dbo.App_CurrencyValuation', N'U') IS NOT NULL
+   AND OBJECT_ID(N'dbo.App_AccountPlan', N'U') IS NOT NULL
+   AND NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name = N'FK_App_CurrencyValuation_GainAccount')
+BEGIN
+    ALTER TABLE [dbo].[App_CurrencyValuation] WITH CHECK
+    ADD CONSTRAINT [FK_App_CurrencyValuation_GainAccount]
+    FOREIGN KEY([GainAccountId]) REFERENCES [dbo].[App_AccountPlan]([RecId]);
+END
+GO
+
+IF OBJECT_ID(N'dbo.App_CurrencyValuation', N'U') IS NOT NULL
+   AND OBJECT_ID(N'dbo.App_AccountPlan', N'U') IS NOT NULL
+   AND NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name = N'FK_App_CurrencyValuation_LossAccount')
+BEGIN
+    ALTER TABLE [dbo].[App_CurrencyValuation] WITH CHECK
+    ADD CONSTRAINT [FK_App_CurrencyValuation_LossAccount]
+    FOREIGN KEY([LossAccountId]) REFERENCES [dbo].[App_AccountPlan]([RecId]);
+END
+GO
+
+IF OBJECT_ID(N'dbo.App_CurrencyValuation', N'U') IS NOT NULL
+   AND OBJECT_ID(N'dbo.App_JournalVoucher', N'U') IS NOT NULL
+   AND NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name = N'FK_App_CurrencyValuation_JournalVoucher')
+BEGIN
+    ALTER TABLE [dbo].[App_CurrencyValuation] WITH CHECK
+    ADD CONSTRAINT [FK_App_CurrencyValuation_JournalVoucher]
+    FOREIGN KEY([JournalVoucherId]) REFERENCES [dbo].[App_JournalVoucher]([RecId]);
+END
+GO
+
+IF OBJECT_ID(N'dbo.App_CurrencyValuationRate', N'U') IS NULL
+BEGIN
+    CREATE TABLE [dbo].[App_CurrencyValuationRate](
+        [RecId]        [int] IDENTITY(1,1) NOT NULL,
+        [ValuationId]  [int] NOT NULL,
+        [CurrencyCode] [nvarchar](3) NOT NULL,
+        [ExchangeRate] [decimal](28, 10) NOT NULL CONSTRAINT [DF_App_CurrencyValuationRate_ExchangeRate] DEFAULT (0),
+        [CreatedDate]  [datetime2](0) NULL CONSTRAINT [DF_App_CurrencyValuationRate_CreatedDate] DEFAULT (SYSUTCDATETIME()),
+        CONSTRAINT [PK_App_CurrencyValuationRate] PRIMARY KEY CLUSTERED ([RecId] ASC)
+    ) ON [PRIMARY];
+END
+GO
+
+IF OBJECT_ID(N'dbo.App_CurrencyValuationRate', N'U') IS NOT NULL
+   AND OBJECT_ID(N'dbo.App_CurrencyValuation', N'U') IS NOT NULL
+   AND NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name = N'FK_App_CurrencyValuationRate_App_CurrencyValuation')
+BEGIN
+    ALTER TABLE [dbo].[App_CurrencyValuationRate] WITH CHECK
+    ADD CONSTRAINT [FK_App_CurrencyValuationRate_App_CurrencyValuation]
+    FOREIGN KEY([ValuationId]) REFERENCES [dbo].[App_CurrencyValuation]([RecId])
+    ON DELETE CASCADE;
+END
+GO
+
+IF OBJECT_ID(N'dbo.App_SchemaVersion', N'U') IS NOT NULL
+   AND NOT EXISTS (
+       SELECT 1 FROM [dbo].[App_SchemaVersion]
+       WHERE [ScriptName] = N'YamanCam.Core' AND [VersionNo] = 38
+   )
+BEGIN
+    INSERT INTO [dbo].[App_SchemaVersion] ([VersionNo], [ScriptName], [Description], [AppliedUtc])
+    VALUES (38, N'YamanCam.Core', N'Kur degerlemesi tablolari eklendi', SYSUTCDATETIME());
+END
+GO

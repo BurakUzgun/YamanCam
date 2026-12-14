@@ -33,6 +33,10 @@ public class AppJournalVoucher
     [StringLength(3)]
     public string CurrencyCode { get; set; } = "TRY";
 
+    /// <summary>Fiş kuru. TRY fişlerde 1'dir. Satır TL tutarı = döviz tutarı x kur.</summary>
+    [Column(TypeName = "decimal(28,10)")]
+    public decimal ExchangeRate { get; set; } = 1m;
+
     public bool? IsActive { get; set; }
 
     public DateTime? CreatedDate { get; set; }

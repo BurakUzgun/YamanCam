@@ -24,6 +24,14 @@ public class AppJournalVoucherLine
     [Column(TypeName = "decimal(28,10)")]
     public decimal CreditAmount { get; set; }
 
+    /// <summary>Fiş dövizindeki borç tutarı (TRY fişte DebitAmount ile aynı).</summary>
+    [Column(TypeName = "decimal(28,10)")]
+    public decimal CurrencyDebitAmount { get; set; }
+
+    /// <summary>Fiş dövizindeki alacak tutarı (TRY fişte CreditAmount ile aynı).</summary>
+    [Column(TypeName = "decimal(28,10)")]
+    public decimal CurrencyCreditAmount { get; set; }
+
     public DateTime? CreatedDate { get; set; }
 
     [ForeignKey(nameof(VoucherId))]

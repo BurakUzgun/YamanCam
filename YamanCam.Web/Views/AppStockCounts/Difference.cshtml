@@ -1,0 +1,244 @@
+@using System.Globalization
+@using YamanCam.Web.Services
+@model YamanCam.Web.Models.AppStockCountDifferenceViewModel
+@{
+    ViewData["Title"] = "Sayım Farkı";
+    var kusurat = ViewData["Kusurat"] as IReadOnlyDictionary<string, int>;
+    int Dec(string key, int defaultValue) => NumberFormatHelper.Get(kusurat, key, defaultValue);
+    var miktarFormat = NumberFormatHelper.Format(Dec("Sayım Farkı Miktar", 4));
+    var birimMaliyetFormat = NumberFormatHelper.Format(Dec("Sayım Farkı Birim Maliyet", 4));
+    var tutarFormat = NumberFormatHelper.Format(Dec("Sayım Farkı Tutar", 2));
+    string Qty(decimal value) => value.ToString(miktarFormat, CultureInfo.InvariantCulture);
+    string Amt(decimal value) => value.ToString(tutarFormat, CultureInfo.InvariantCulture);
+    var hasDifference = Model.ShortageCount > 0 || Model.SurplusCount > 0;
+    var hasVouchers = Model.DifferenceIssueId.HasValue || Model.DifferenceOpeningId.HasValue;
+}
+
+<div class="card border-0 shadow-sm mb-3">
+    <div class="card-body">
+        <div class="d-flex justify-content-between align-items-start mb-3">
+            <div>
+                <h1 class="h4 mb-1">Sayım Farkı</h1>
+                <p class="text-muted mb-0">Sayımın bitiş tarihi itibarıyla şubedeki sistem bakiyesi ile sayılan miktarın karşılaştırması. Eksikler Sayım Eksiği çıkış fişine, fazlalar Sayım Fazlası açılış fişine yürüyen ortalama maliyetle aktarılır.</p>
+            </div>
+            <a asp-action="Index" class="btn btn-outline-secondary btn-sm">Listeye Dön</a>
+        </div>
+
+        @if (TempData["SuccessMessage"] is string successMessage)
+        {
+            <div class="alert alert-success">@successMessage</div>
+        }
+
+        <div class="row g-2 mb-3">
+            <div class="col-md-3">
+                <div class="border rounded p-2 h-100">
+                    <div class="text-muted small">Şube</div>
+                    <div class="fw-semibold">@(Model.WorkPlaceName ?? "-")</div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="border rounded p-2 h-100">
+                    <div class="text-muted small">Sayım Dönemi</div>
+                    <div class="fw-semibold">@Model.StartDate.ToString("dd.MM.yyyy") - @Model.EndDate.ToString("dd.MM.yyyy")</div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="border rounded p-2 h-100">
+                    <div class="text-muted small">Sayım Eksiği Fişi</div>
+                    <div class="fw-semibold">
+                        @if (Model.DifferenceIssueId.HasValue)
+                        {
+                            <a asp-controller="AppStockIssues" asp-action="Edit" asp-route-id="@Model.DifferenceIssueId">@Model.DifferenceIssueNo</a>
+                        }
+                        else
+                        {
+                            <span>-</span>
+                        }
+                    </div>
+                    <div class="small text-danger">@Model.ShortageCount satır, @Amt(Model.TotalShortageAmount)</div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="border rounded p-2 h-100">
+                    <div class="text-muted small">Sayım Fazlası Fişi</div>
+                    <div class="fw-semibold">
+                        @if (Model.DifferenceOpeningId.HasValue)
+                        {
+                            <a asp-controller="AppStockOpenings" asp-action="Edit" asp-route-id="@Model.DifferenceOpeningId">@Model.DifferenceOpeningNo</a>
+                        }
+                        else
+                        {
+                            <span>-</span>
+                        }
+                    </div>
+                    <div class="small text-success">@Model.SurplusCount satır, @Amt(Model.TotalSurplusAmount)</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="d-flex flex-wrap gap-3 align-items-center">
+            <form method="get" class="mb-0">
+                <input type="hidden" name="id" value="@Model.CountId" />
+                <div class="form-check">
+                    <input type="checkbox"
+                           class="form-check-input"
+                           id="includeUncounted"
+                           name="includeUncounted"
+                           value="true"
+                           @(Model.IncludeUncounted ? "checked" : "")
+                           onchange="this.form.submit()" />
+                    <label class="form-check-label" for="includeUncounted">Sayılmayan stokları 0 kabul et (sistemde bakiyesi olup sayımda olmayanlar eksik sayılır)</label>
+                </div>
+            </form>
+
+            <form asp-action="ApplyDifference" asp-route-id="@Model.CountId" method="post" class="ms-auto mb-0">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="includeUncounted" value="@(Model.IncludeUncounted ? "true" : "false")" />
+                <button type="submit"
+                        class="btn btn-primary btn-sm"
+                        @(hasDifference || hasVouchers ? "" : "disabled")
+                        onclick="return confirm('@(hasVouchers ? "Mevcut fark fişlerinin satırları yeniden oluşturulacak. Devam edilsin mi?" : "Sayım farkı fişleri oluşturulacak. Devam edilsin mi?")');">
+                    @(hasVouchers ? "Fark Fişlerini Güncelle" : "Fark Fişlerini Oluştur")
+                </button>
+            </form>
+        </div>
+    </div>
+</div>
+
+<div class="card border-0 shadow-sm">
+    <div class="card-body">
+        <div class="border rounded overflow-hidden">
+            <div class="d-flex justify-content-between align-items-center p-2 border-bottom bg-light">
+                <div class="form-check mb-0">
+                    <input type="checkbox" class="form-check-input" id="onlyDifferences" checked />
+                    <label class="form-check-label" for="onlyDifferences">Yalnızca farkı olanlar</label>
+                </div>
+                <button type="button" class="btn btn-sm btn-outline-secondary" id="stockCountDiffClearFilters">Filtreleri Temizle</button>
+            </div>
+
+            <div class="table-responsive">
+                <table class="table table-sm table-hover align-middle mb-0" id="stockCountDiffGrid">
+                    <thead>
+                        <tr>
+                            <th>Stok Kodu</th>
+                            <th>Stok Adı</th>
+                            <th>Birim</th>
+                            <th class="text-end">Sistem Miktarı</th>
+                            <th class="text-end">Sayılan Miktar</th>
+                            <th class="text-end">Fark</th>
+                            <th class="text-end">Birim Maliyet</th>
+                            <th class="text-end">Fark Tutarı</th>
+                            <th>Durum</th>
+                        </tr>
+                        <tr class="table-light">
+                            <th><input type="text" class="form-control form-control-sm column-filter" data-col="0" placeholder="Ara..." /></th>
+                            <th><input type="text" class="form-control form-control-sm column-filter" data-col="1" placeholder="Ara..." /></th>
+                            <th colspan="6"></th>
+                            <th><input type="text" class="form-control form-control-sm column-filter" data-col="8" placeholder="Ara..." /></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (Model.Rows.Count == 0)
+                        {
+                            <tr class="empty-data-row">
+                                <td colspan="9" class="text-center text-muted">Kayıt bulunamadı.</td>
+                            </tr>
+                        }
+                        else
+                        {
+                            foreach (var row in Model.Rows)
+                            {
+                                var status = row.Difference < 0 ? "Eksik" : row.Difference > 0 ? "Fazla" : "Eşit";
+                                <tr class="data-row @(row.Difference < 0 ? "text-danger" : row.Difference > 0 ? "text-success" : "")" data-diff="@(row.Difference != 0 ? "1" : "0")">
+                                    <td>@row.StockCode</td>
+                                    <td>@row.StockName @(row.IsCounted ? "" : "(sayılmadı)")</td>
+                                    <td>@(row.StockUnitCode ?? "-")</td>
+                                    <td class="text-end">@Qty(row.SystemQuantity)</td>
+                                    <td class="text-end">@Qty(row.CountQuantity)</td>
+                                    <td class="text-end fw-semibold">@Qty(row.Difference)</td>
+                                    <td class="text-end">@row.UnitCost.ToString(birimMaliyetFormat, CultureInfo.InvariantCulture)</td>
+                                    <td class="text-end">@Amt(row.DifferenceAmount)</td>
+                                    <td>@status</td>
+                                </tr>
+                            }
+                            <tr id="stockCountDiffNoFilterResults" class="d-none">
+                                <td colspan="9" class="text-center text-muted">Filtreye uygun kayıt bulunamadı.</td>
+                            </tr>
+                        }
+                    </tbody>
+                    @if (Model.Rows.Count > 0)
+                    {
+                        <tfoot>
+                            <tr class="table-light fw-semibold">
+                                <td colspan="7" class="text-end">Net Fark Tutarı</td>
+                                <td class="text-end">@Amt(Model.TotalShortageAmount + Model.TotalSurplusAmount)</td>
+                                <td></td>
+                            </tr>
+                        </tfoot>
+                    }
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        (function () {
+            var grid = document.getElementById('stockCountDiffGrid');
+            if (!grid) return;
+
+            var filters = grid.querySelectorAll('.column-filter');
+            var dataRows = grid.querySelectorAll('tbody tr.data-row');
+            var noResultsRow = document.getElementById('stockCountDiffNoFilterResults');
+            var clearButton = document.getElementById('stockCountDiffClearFilters');
+            var onlyDifferences = document.getElementById('onlyDifferences');
+
+            function applyFilters() {
+                var visibleCount = 0;
+
+                dataRows.forEach(function (row) {
+                    var visible = !(onlyDifferences && onlyDifferences.checked && row.getAttribute('data-diff') === '0');
+
+                    filters.forEach(function (input) {
+                        var query = (input.value || '').toLocaleLowerCase('tr-TR').trim();
+                        if (!query) return;
+
+                        var colIndex = parseInt(input.getAttribute('data-col'), 10);
+                        var cell = row.cells[colIndex];
+                        var text = (cell ? cell.textContent : '').toLocaleLowerCase('tr-TR');
+                        if (text.indexOf(query) === -1) {
+                            visible = false;
+                        }
+                    });
+
+                    row.classList.toggle('d-none', !visible);
+                    if (visible) visibleCount++;
+                });
+
+                if (noResultsRow) {
+                    noResultsRow.classList.toggle('d-none', visibleCount > 0);
+                }
+            }
+
+            filters.forEach(function (input) {
+                input.addEventListener('input', applyFilters);
+            });
+
+            if (onlyDifferences) {
+                onlyDifferences.addEventListener('change', applyFilters);
+            }
+
+            if (clearButton) {
+                clearButton.addEventListener('click', function () {
+                    filters.forEach(function (input) {
+                        input.value = '';
+                    });
+                    applyFilters();
+                });
+            }
+
+            applyFilters();
+        })();
+    </script>
+}

@@ -1,0 +1,204 @@
+@using System.Globalization
+@using YamanCam.Web.Services
+@model YamanCam.Web.Models.AppTrialBalanceReportViewModel
+@{
+    ViewData["Title"] = "Mizan";
+    var kusurat = ViewData["Kusurat"] as IReadOnlyDictionary<string, int>;
+    int Dec(string key, int defaultValue) => NumberFormatHelper.Get(kusurat, key, defaultValue);
+    var tutarFormat = NumberFormatHelper.Format(Dec("Mizan Tutar", 2));
+    var dovizTutarFormat = NumberFormatHelper.Format(Dec("Mizan Döviz Tutar", 2));
+    string Amt(decimal value) => value.ToString(tutarFormat, CultureInfo.InvariantCulture);
+}
+
+<div class="card border-0 shadow-sm mb-3">
+    <div class="card-body">
+        <div class="d-flex justify-content-between align-items-start mb-3">
+            <div>
+                <h1 class="h4 mb-1">Mizan</h1>
+                <p class="text-muted mb-0">Hesapların dönem ve toplam borç/alacak tutarları ile bakiyeleri. Üst hesaplar alt hesaplarının toplamını gösterir.</p>
+                <p class="text-muted small mb-0">Faturalar muhasebe fişi üretmediği için yalnızca cari hesaplara yansır; genel toplamda borç ve alacak eşit olmayabilir.</p>
+            </div>
+        </div>
+
+        <form method="get" class="row g-2 align-items-end">
+            <div class="col-md-2">
+                <label asp-for="StartDate" class="form-label">Başlangıç Tarihi</label>
+                <input asp-for="StartDate" type="date" class="form-control" asp-format="{0:yyyy-MM-dd}" />
+            </div>
+            <div class="col-md-2">
+                <label asp-for="EndDate" class="form-label">Bitiş Tarihi</label>
+                <input asp-for="EndDate" type="date" class="form-control" asp-format="{0:yyyy-MM-dd}" />
+            </div>
+            <div class="col-md-2">
+                <label asp-for="MaxLevel" class="form-label">Seviye</label>
+                <select asp-for="MaxLevel" class="form-select">
+                    <option value="">Tümü</option>
+                    @foreach (var level in Model.LevelOptions)
+                    {
+                        <option value="@level" selected="@(Model.MaxLevel == level ? "selected" : null)">@level. seviyeye kadar</option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label asp-for="CodePrefix" class="form-label">Hesap Kodu</label>
+                <input asp-for="CodePrefix" class="form-control" placeholder="Örn. 320" />
+            </div>
+            <div class="col-md-2">
+                <div class="form-check">
+                    <input type="checkbox" class="form-check-input" id="showZero" name="showZero" value="true" @(Model.ShowZero ? "checked" : "") />
+                    <label class="form-check-label" for="showZero">Hareketsizleri göster</label>
+                </div>
+            </div>
+            <div class="col-md-2 d-flex gap-2">
+                <button type="submit" class="btn btn-primary">Listele</button>
+                <a asp-action="Index" class="btn btn-outline-secondary">Temizle</a>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="card border-0 shadow-sm">
+    <div class="card-body">
+        <div class="border rounded overflow-hidden">
+            <div class="d-flex justify-content-between align-items-center p-2 border-bottom bg-light">
+                <span class="text-muted small">@Model.StartDate.ToString("dd.MM.yyyy") - @Model.EndDate.ToString("dd.MM.yyyy"), @Model.Rows.Count hesap</span>
+                <button type="button" class="btn btn-sm btn-outline-secondary" id="trialBalanceClearFilters">Filtreleri Temizle</button>
+            </div>
+
+            <div class="table-responsive">
+                <table class="table table-sm table-hover align-middle mb-0" id="trialBalanceGrid">
+                    <thead>
+                        <tr>
+                            <th>Hesap Kodu</th>
+                            <th>Hesap Adı</th>
+                            <th class="text-end">Dönem Borç</th>
+                            <th class="text-end">Dönem Alacak</th>
+                            <th class="text-end">Toplam Borç</th>
+                            <th class="text-end">Toplam Alacak</th>
+                            <th class="text-end">Borç Bakiye</th>
+                            <th class="text-end">Alacak Bakiye</th>
+                            <th class="text-end">Döviz Bakiye</th>
+                            <th></th>
+                        </tr>
+                        <tr class="table-light">
+                            <th><input type="text" class="form-control form-control-sm column-filter" data-col="0" placeholder="Ara..." /></th>
+                            <th><input type="text" class="form-control form-control-sm column-filter" data-col="1" placeholder="Ara..." /></th>
+                            <th colspan="8"></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (Model.Rows.Count == 0)
+                        {
+                            <tr class="empty-data-row">
+                                <td colspan="10" class="text-center text-muted">Kayıt bulunamadı.</td>
+                            </tr>
+                        }
+                        else
+                        {
+                            foreach (var row in Model.Rows)
+                            {
+                                <tr class="data-row @(row.IsGroup ? "fw-semibold" : "")">
+                                    <td style="padding-left:@(0.5 + (row.Level - 1) * 1.0)rem">@row.AccountCode</td>
+                                    <td>@row.AccountName</td>
+                                    <td class="text-end">@Amt(row.PeriodDebit)</td>
+                                    <td class="text-end">@Amt(row.PeriodCredit)</td>
+                                    <td class="text-end">@Amt(row.TotalDebit)</td>
+                                    <td class="text-end">@Amt(row.TotalCredit)</td>
+                                    <td class="text-end">@(row.DebitBalance == 0 ? "-" : Amt(row.DebitBalance))</td>
+                                    <td class="text-end">@(row.CreditBalance == 0 ? "-" : Amt(row.CreditBalance))</td>
+                                    <td class="text-end text-nowrap">
+                                        @if (row.CurrencyBalance.HasValue)
+                                        {
+                                            var fx = row.CurrencyBalance.Value;
+                                            @($"{Math.Abs(fx).ToString(dovizTutarFormat, CultureInfo.InvariantCulture)} {(fx > 0 ? "B" : fx < 0 ? "A" : "")} {row.CurrencyCode}")
+                                        }
+                                        else
+                                        {
+                                            <span class="text-muted">-</span>
+                                        }
+                                    </td>
+                                    <td class="text-end text-nowrap">
+                                        <a asp-controller="AppAccountStatementReports" asp-action="Index"
+                                           asp-route-accountId="@row.AccountId"
+                                           asp-route-startDate="@Model.StartDate.ToString("yyyy-MM-dd")"
+                                           asp-route-endDate="@Model.EndDate.ToString("yyyy-MM-dd")"
+                                           class="btn btn-sm btn-outline-secondary">Extre</a>
+                                    </td>
+                                </tr>
+                            }
+                            <tr id="trialBalanceNoFilterResults" class="d-none">
+                                <td colspan="10" class="text-center text-muted">Filtreye uygun kayıt bulunamadı.</td>
+                            </tr>
+                        }
+                    </tbody>
+                    <tfoot>
+                        <tr class="table-light fw-semibold">
+                            <td colspan="2" class="text-end">Genel Toplam</td>
+                            <td class="text-end">@Amt(Model.Total.PeriodDebit)</td>
+                            <td class="text-end">@Amt(Model.Total.PeriodCredit)</td>
+                            <td class="text-end">@Amt(Model.Total.TotalDebit)</td>
+                            <td class="text-end">@Amt(Model.Total.TotalCredit)</td>
+                            <td class="text-end">@Amt(Model.Total.DebitBalance)</td>
+                            <td class="text-end">@Amt(Model.Total.CreditBalance)</td>
+                            <td colspan="2"></td>
+                        </tr>
+                    </tfoot>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        (function () {
+            var grid = document.getElementById('trialBalanceGrid');
+            if (!grid) return;
+
+            var filters = grid.querySelectorAll('.column-filter');
+            var dataRows = grid.querySelectorAll('tbody tr.data-row');
+            var noResultsRow = document.getElementById('trialBalanceNoFilterResults');
+            var clearButton = document.getElementById('trialBalanceClearFilters');
+
+            function applyFilters() {
+                var visibleCount = 0;
+
+                dataRows.forEach(function (row) {
+                    var visible = true;
+
+                    filters.forEach(function (input) {
+                        var query = (input.value || '').toLocaleLowerCase('tr-TR').trim();
+                        if (!query) return;
+
+                        var colIndex = parseInt(input.getAttribute('data-col'), 10);
+                        var cell = row.cells[colIndex];
+                        var text = (cell ? cell.textContent : '').toLocaleLowerCase('tr-TR');
+                        if (text.indexOf(query) === -1) {
+                            visible = false;
+                        }
+                    });
+
+                    row.classList.toggle('d-none', !visible);
+                    if (visible) visibleCount++;
+                });
+
+                if (noResultsRow) {
+                    noResultsRow.classList.toggle('d-none', visibleCount > 0);
+                }
+            }
+
+            filters.forEach(function (input) {
+                input.addEventListener('input', applyFilters);
+            });
+
+            if (clearButton) {
+                clearButton.addEventListener('click', function () {
+                    filters.forEach(function (input) {
+                        input.value = '';
+                    });
+                    applyFilters();
+                });
+            }
+        })();
+    </script>
+}

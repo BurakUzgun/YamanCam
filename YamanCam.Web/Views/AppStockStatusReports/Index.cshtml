@@ -1,0 +1,250 @@
+@using System.Globalization
+@using YamanCam.Web.Services
+@model YamanCam.Web.Models.AppStockStatusReportViewModel
+@{
+    ViewData["Title"] = "Stok Durum Raporu";
+    var kusurat = ViewData["Kusurat"] as IReadOnlyDictionary<string, int>;
+    int Dec(string key, int defaultValue) => NumberFormatHelper.Get(kusurat, key, defaultValue);
+    var miktarFormat = NumberFormatHelper.Format(Dec("Stok Durum Raporu Miktar", 4));
+    var birimMaliyetFormat = NumberFormatHelper.Format(Dec("Stok Durum Raporu Birim Maliyet", 4));
+    var tutarFormat = NumberFormatHelper.Format(Dec("Stok Durum Raporu Tutar", 2));
+    string Qty(decimal value) => value.ToString(miktarFormat, CultureInfo.InvariantCulture);
+    string Amt(decimal value) => value.ToString(tutarFormat, CultureInfo.InvariantCulture);
+    var colCount = Model.ByWorkPlace ? 15 : 14;
+    var groups = Model.Rows.GroupBy(x => x.StockGroupName).ToList();
+}
+
+<div class="card border-0 shadow-sm mb-3">
+    <div class="card-body">
+        <div class="d-flex justify-content-between align-items-start mb-3">
+            <div>
+                <h1 class="h4 mb-1">Stok Durum Raporu</h1>
+                <p class="text-muted mb-0">Dönem başı devir, dönem içi alış / üretim / satış / sarf hareketleri ve dönem sonu kalan stok miktarı ile değeri (yürüyen ortalama maliyet).</p>
+            </div>
+        </div>
+
+        <form method="get" class="row g-2 align-items-end">
+            <div class="col-md-2">
+                <label asp-for="StartDate" class="form-label">Başlangıç Tarihi</label>
+                <input asp-for="StartDate" type="date" class="form-control" asp-format="{0:yyyy-MM-dd}" />
+            </div>
+            <div class="col-md-2">
+                <label asp-for="EndDate" class="form-label">Bitiş Tarihi</label>
+                <input asp-for="EndDate" type="date" class="form-control" asp-format="{0:yyyy-MM-dd}" />
+            </div>
+            <div class="col-md-3">
+                <label asp-for="WorkPlaceId" class="form-label">Şube</label>
+                <select asp-for="WorkPlaceId" asp-items="Model.WorkPlaceOptions" class="form-select">
+                    <option value="">Tümü</option>
+                </select>
+            </div>
+            <div class="col-md-3">
+                <label asp-for="StockGroupId" class="form-label">Stok Grubu</label>
+                <select asp-for="StockGroupId" asp-items="Model.StockGroupOptions" class="form-select">
+                    <option value="">Tümü</option>
+                </select>
+            </div>
+            <div class="col-md-2">
+                <div class="form-check">
+                    <input type="checkbox" class="form-check-input" id="byWorkPlace" name="byWorkPlace" value="true" @(Model.ByWorkPlace ? "checked" : "") />
+                    <label class="form-check-label" for="byWorkPlace">Şube kırılımında</label>
+                </div>
+                <div class="form-check">
+                    <input type="checkbox" class="form-check-input" id="showEmpty" name="showEmpty" value="true" @(Model.ShowEmpty ? "checked" : "") />
+                    <label class="form-check-label" for="showEmpty">Hareketsizleri göster</label>
+                </div>
+            </div>
+            <div class="col-12 d-flex gap-2">
+                <button type="submit" class="btn btn-primary">Listele</button>
+                <a asp-action="Index" class="btn btn-outline-secondary">Temizle</a>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="card border-0 shadow-sm">
+    <div class="card-body">
+        <div class="border rounded overflow-hidden">
+            <div class="d-flex justify-content-between align-items-center p-2 border-bottom bg-light">
+                <span class="text-muted small">@Model.StartDate.ToString("dd.MM.yyyy") - @Model.EndDate.ToString("dd.MM.yyyy"), @Model.Rows.Count satır</span>
+                <button type="button" class="btn btn-sm btn-outline-secondary" id="stockStatusReportClearFilters">Filtreleri Temizle</button>
+            </div>
+
+            <div class="table-responsive">
+                <table class="table table-sm table-hover align-middle mb-0" id="stockStatusReportGrid">
+                    <thead>
+                        <tr>
+                            <th>Stok Kodu</th>
+                            <th>Stok Adı</th>
+                            @if (Model.ByWorkPlace)
+                            {
+                                <th>Şube</th>
+                            }
+                            <th>Birim</th>
+                            <th class="text-end">Devir Miktar</th>
+                            <th class="text-end">Devir Tutar</th>
+                            <th class="text-end">Alış</th>
+                            <th class="text-end">Üretim Giriş</th>
+                            <th class="text-end">Diğer Giriş</th>
+                            <th class="text-end">Satış</th>
+                            <th class="text-end">Üretime Sarf</th>
+                            <th class="text-end">Diğer Çıkış</th>
+                            <th class="text-end">Kalan Miktar</th>
+                            <th class="text-end">Birim Maliyet</th>
+                            <th class="text-end">Kalan Tutar</th>
+                        </tr>
+                        <tr class="table-light">
+                            <th><input type="text" class="form-control form-control-sm column-filter" data-col="0" placeholder="Ara..." /></th>
+                            <th><input type="text" class="form-control form-control-sm column-filter" data-col="1" placeholder="Ara..." /></th>
+                            @if (Model.ByWorkPlace)
+                            {
+                                <th><input type="text" class="form-control form-control-sm column-filter" data-col="2" placeholder="Ara..." /></th>
+                            }
+                            <th colspan="12"></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (Model.Rows.Count == 0)
+                        {
+                            <tr class="empty-data-row">
+                                <td colspan="@colCount" class="text-center text-muted">Kayıt bulunamadı.</td>
+                            </tr>
+                        }
+                        else
+                        {
+                            for (var g = 0; g < groups.Count; g++)
+                            {
+                                var group = groups[g];
+                                <tr class="report-group-header table-secondary" data-group="@g">
+                                    <td colspan="@colCount"><strong>@group.Key</strong></td>
+                                </tr>
+                                foreach (var row in group)
+                                {
+                                    <tr class="data-row @(row.ClosingQuantity < 0 ? "text-danger" : "")" data-group="@g">
+                                        <td>@row.StockCode</td>
+                                        <td>@row.StockName</td>
+                                        @if (Model.ByWorkPlace)
+                                        {
+                                            <td>@(row.WorkPlaceName ?? "-")</td>
+                                        }
+                                        <td>@(row.StockUnitCode ?? "-")</td>
+                                        <td class="text-end">@Qty(row.OpeningQuantity)</td>
+                                        <td class="text-end">@Amt(row.OpeningAmount)</td>
+                                        <td class="text-end">@Qty(row.PurchaseQuantity)</td>
+                                        <td class="text-end">@Qty(row.ProductionInQuantity)</td>
+                                        <td class="text-end">@Qty(row.OtherInQuantity)</td>
+                                        <td class="text-end">@Qty(row.SalesQuantity)</td>
+                                        <td class="text-end">@Qty(row.ProductionOutQuantity)</td>
+                                        <td class="text-end">@Qty(row.OtherOutQuantity)</td>
+                                        <td class="text-end fw-semibold">@Qty(row.ClosingQuantity)</td>
+                                        <td class="text-end">@row.UnitCost.ToString(birimMaliyetFormat, CultureInfo.InvariantCulture)</td>
+                                        <td class="text-end fw-semibold">@Amt(row.ClosingAmount)</td>
+                                    </tr>
+                                }
+                                <tr class="report-group-subtotal table-light fw-semibold" data-group="@g">
+                                    <td colspan="@(Model.ByWorkPlace ? 4 : 3)" class="text-end">@group.Key Toplam</td>
+                                    <td class="text-end">@Qty(group.Sum(x => x.OpeningQuantity))</td>
+                                    <td class="text-end">@Amt(group.Sum(x => x.OpeningAmount))</td>
+                                    <td class="text-end">@Qty(group.Sum(x => x.PurchaseQuantity))</td>
+                                    <td class="text-end">@Qty(group.Sum(x => x.ProductionInQuantity))</td>
+                                    <td class="text-end">@Qty(group.Sum(x => x.OtherInQuantity))</td>
+                                    <td class="text-end">@Qty(group.Sum(x => x.SalesQuantity))</td>
+                                    <td class="text-end">@Qty(group.Sum(x => x.ProductionOutQuantity))</td>
+                                    <td class="text-end">@Qty(group.Sum(x => x.OtherOutQuantity))</td>
+                                    <td class="text-end">@Qty(group.Sum(x => x.ClosingQuantity))</td>
+                                    <td></td>
+                                    <td class="text-end">@Amt(group.Sum(x => x.ClosingAmount))</td>
+                                </tr>
+                            }
+                            <tr id="stockStatusReportNoFilterResults" class="d-none">
+                                <td colspan="@colCount" class="text-center text-muted">Filtreye uygun kayıt bulunamadı.</td>
+                            </tr>
+                        }
+                    </tbody>
+                    @if (Model.Rows.Count > 0)
+                    {
+                        <tfoot>
+                            <tr class="table-light fw-semibold">
+                                <td colspan="@(Model.ByWorkPlace ? 4 : 3)" class="text-end">Genel Toplam</td>
+                                <td class="text-end">@Qty(Model.Rows.Sum(x => x.OpeningQuantity))</td>
+                                <td class="text-end">@Amt(Model.TotalOpeningAmount)</td>
+                                <td class="text-end">@Qty(Model.Rows.Sum(x => x.PurchaseQuantity))</td>
+                                <td class="text-end">@Qty(Model.Rows.Sum(x => x.ProductionInQuantity))</td>
+                                <td class="text-end">@Qty(Model.Rows.Sum(x => x.OtherInQuantity))</td>
+                                <td class="text-end">@Qty(Model.Rows.Sum(x => x.SalesQuantity))</td>
+                                <td class="text-end">@Qty(Model.Rows.Sum(x => x.ProductionOutQuantity))</td>
+                                <td class="text-end">@Qty(Model.Rows.Sum(x => x.OtherOutQuantity))</td>
+                                <td class="text-end">@Qty(Model.Rows.Sum(x => x.ClosingQuantity))</td>
+                                <td></td>
+                                <td class="text-end">@Amt(Model.TotalClosingAmount)</td>
+                            </tr>
+                        </tfoot>
+                    }
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        (function () {
+            var grid = document.getElementById('stockStatusReportGrid');
+            if (!grid) return;
+
+            var filters = grid.querySelectorAll('.column-filter');
+            var dataRows = grid.querySelectorAll('tbody tr.data-row');
+            var groupRows = grid.querySelectorAll('tbody tr.report-group-header, tbody tr.report-group-subtotal');
+            var noResultsRow = document.getElementById('stockStatusReportNoFilterResults');
+            var clearButton = document.getElementById('stockStatusReportClearFilters');
+
+            function applyFilters() {
+                var visibleCount = 0;
+                var visibleGroups = {};
+
+                dataRows.forEach(function (row) {
+                    var visible = true;
+
+                    filters.forEach(function (input) {
+                        var query = (input.value || '').toLocaleLowerCase('tr-TR').trim();
+                        if (!query) return;
+
+                        var colIndex = parseInt(input.getAttribute('data-col'), 10);
+                        var cell = row.cells[colIndex];
+                        var text = (cell ? cell.textContent : '').toLocaleLowerCase('tr-TR');
+                        if (text.indexOf(query) === -1) {
+                            visible = false;
+                        }
+                    });
+
+                    row.classList.toggle('d-none', !visible);
+                    if (visible) {
+                        visibleCount++;
+                        visibleGroups[row.getAttribute('data-group')] = true;
+                    }
+                });
+
+                groupRows.forEach(function (row) {
+                    row.classList.toggle('d-none', !visibleGroups[row.getAttribute('data-group')]);
+                });
+
+                if (noResultsRow) {
+                    noResultsRow.classList.toggle('d-none', visibleCount > 0);
+                }
+            }
+
+            filters.forEach(function (input) {
+                input.addEventListener('input', applyFilters);
+            });
+
+            if (clearButton) {
+                clearButton.addEventListener('click', function () {
+                    filters.forEach(function (input) {
+                        input.value = '';
+                    });
+                    applyFilters();
+                });
+            }
+        })();
+    </script>
+}

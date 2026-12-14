@@ -49,18 +49,7 @@ public class DatabaseBootstrapService : IDatabaseBootstrapService
                 return;
             }
 
-            var script = await File.ReadAllTextAsync(scriptPath, cancellationToken);
-            var batches = SplitSqlBatches(script);
-            foreach (var batch in batches)
-            {
-                if (string.IsNullOrWhiteSpace(batch))
-                {
-                    continue;
-                }
-
-                await using var command = new SqlCommand(batch, connection);
-                await command.ExecuteNonQueryAsync(cancellationToken);
-            }
+            await RunSchemaScriptAsync(connection, scriptPath, cancellationToken);
 
             var schemaVersion = await GetSchemaVersionAsync(connection, cancellationToken);
             _logger.LogInformation("Database schema script executed. YamanCam.Core version: {Version}", schemaVersion);
@@ -73,6 +62,40 @@ public class DatabaseBootstrapService : IDatabaseBootstrapService
         finally
         {
             _lock.Release();
+        }
+    }
+
+    /// <summary>
+    /// Şema betiğini (Scripts/initial-schema.sql) verilen bağlantı dizesindeki veritabanına
+    /// uygular. Dönem devrinde yeni yıl veritabanını hazırlamak için kullanılır; varsayılan
+    /// ayarlar tohumlanmaz (devirde kaynak veritabanından kopyalanır).
+    /// </summary>
+    public async Task ApplySchemaAsync(string connectionString, CancellationToken cancellationToken = default)
+    {
+        var scriptPath = Path.Combine(_environment.ContentRootPath, "Scripts", "initial-schema.sql");
+        if (!File.Exists(scriptPath))
+        {
+            throw new FileNotFoundException("Şema betiği bulunamadı.", scriptPath);
+        }
+
+        await using var connection = new SqlConnection(connectionString);
+        await connection.OpenAsync(cancellationToken);
+        await RunSchemaScriptAsync(connection, scriptPath, cancellationToken);
+    }
+
+    private static async Task RunSchemaScriptAsync(SqlConnection connection, string scriptPath, CancellationToken cancellationToken)
+    {
+        var script = await File.ReadAllTextAsync(scriptPath, cancellationToken);
+        var batches = SplitSqlBatches(script);
+        foreach (var batch in batches)
+        {
+            if (string.IsNullOrWhiteSpace(batch))
+            {
+                continue;
+            }
+
+            await using var command = new SqlCommand(batch, connection) { CommandTimeout = 300 };
+            await command.ExecuteNonQueryAsync(cancellationToken);
         }
     }
 
@@ -193,7 +216,33 @@ public class DatabaseBootstrapService : IDatabaseBootstrapService
         ("Küsürat", "Stok Detay Yürüyen Maliyet", "4"),
         ("Küsürat", "Stok Detay Döviz Kuru", "4"),
         ("Küsürat", "Stok Detay Döviz Tutar", "2"),
+        ("Küsürat", "Stok Hareketleri Raporu Miktar", "4"),
+        ("Küsürat", "Stok Hareketleri Raporu Birim Fiyat", "4"),
+        ("Küsürat", "Stok Hareketleri Raporu Net Tutar", "2"),
+        ("Küsürat", "Stok Hareketleri Raporu Yürüyen Maliyet", "4"),
+        ("Küsürat", "Stok Durum Raporu Miktar", "4"),
+        ("Küsürat", "Stok Durum Raporu Birim Maliyet", "4"),
+        ("Küsürat", "Stok Durum Raporu Tutar", "2"),
         ("Küsürat", "Yeni Sayım Kaydı Sayım Miktar", "2"),
+        ("Küsürat", "Sayım Farkı Miktar", "4"),
+        ("Küsürat", "Sayım Farkı Birim Maliyet", "4"),
+        ("Küsürat", "Sayım Farkı Tutar", "2"),
+        ("Küsürat", "Cari Extre Tutar", "2"),
+        ("Küsürat", "Cari Extre Döviz Tutar", "2"),
+        ("Küsürat", "Cari Extre Kur", "4"),
+        ("Küsürat", "Mizan Tutar", "2"),
+        ("Küsürat", "Mizan Döviz Tutar", "2"),
+        ("Küsürat", "Kur Değerlemesi Kur", "4"),
+        ("Küsürat", "Kur Değerlemesi Tutar", "2"),
+        ("Küsürat", "Kur Değerlemesi Döviz Tutar", "2"),
+        ("Küsürat", "Randıman Raporu Miktar", "2"),
+        ("Küsürat", "Randıman Raporu Oran", "2"),
+        ("Küsürat", "Üretim Maliyet Raporu Miktar", "2"),
+        ("Küsürat", "Üretim Maliyet Raporu Tutar", "2"),
+        ("Küsürat", "Üretim Maliyet Raporu Birim Maliyet", "4"),
+        ("Küsürat", "Dönem Devri Miktar", "4"),
+        ("Küsürat", "Dönem Devri Birim Maliyet", "4"),
+        ("Küsürat", "Dönem Devri Tutar", "2"),
         ("Küsürat", "Yeni Farklı Ürün Transfer Fişi Adet", "2"),
         ("Küsürat", "Yeni Farklı Ürün Transfer Fişi Birim Fiyat", "2"),
         ("Küsürat", "Yeni Farklı Ürün Transfer Fişi Toplam Fiyat", "2"),

@@ -30,6 +30,13 @@ public class AppJournalVoucherEditViewModel
     [Display(Name = "Döviz")]
     public string CurrencyCode { get; set; } = "TRY";
 
+    /// <summary>
+    /// Fiş kuru. Satırlardaki Borç/Alacak fiş dövizinde girilir; TL karşılığı
+    /// (tutar x kur) kayıtta hesaplanır. TRY fişte 1'dir.
+    /// </summary>
+    [Display(Name = "Kur")]
+    public decimal ExchangeRate { get; set; } = 1m;
+
     [Display(Name = "Kasa/Banka Hesabı")]
     public int? CashBankAccountId { get; set; }
 

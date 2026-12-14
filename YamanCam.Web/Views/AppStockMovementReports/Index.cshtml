@@ -1,0 +1,246 @@
+@using System.Globalization
+@using YamanCam.Web.Services
+@model YamanCam.Web.Models.AppStockMovementReportViewModel
+@{
+    ViewData["Title"] = "Stok Hareketleri Raporu";
+    var kusurat = ViewData["Kusurat"] as IReadOnlyDictionary<string, int>;
+    int Dec(string key, int defaultValue) => NumberFormatHelper.Get(kusurat, key, defaultValue);
+    var miktarFormat = NumberFormatHelper.Format(Dec("Stok Hareketleri Raporu Miktar", 4));
+    var birimFiyatFormat = NumberFormatHelper.Format(Dec("Stok Hareketleri Raporu Birim Fiyat", 4));
+    var netTutarFormat = NumberFormatHelper.Format(Dec("Stok Hareketleri Raporu Net Tutar", 2));
+    var yuruyenMaliyetFormat = NumberFormatHelper.Format(Dec("Stok Hareketleri Raporu Yürüyen Maliyet", 4));
+    string Qty(decimal value) => value.ToString(miktarFormat, CultureInfo.InvariantCulture);
+}
+
+<div class="card border-0 shadow-sm mb-3">
+    <div class="card-body">
+        <div class="d-flex justify-content-between align-items-start mb-3">
+            <div>
+                <h1 class="h4 mb-1">Stok Hareketleri Raporu</h1>
+                <p class="text-muted mb-0">Seçilen tarih aralığındaki stok hareketleri; her stok ve şube için dönem başı devir, giriş/çıkış, bakiye ve yürüyen maliyet.</p>
+            </div>
+        </div>
+
+        <form method="get" class="row g-2 align-items-end">
+            <div class="col-md-2">
+                <label asp-for="StartDate" class="form-label">Başlangıç Tarihi</label>
+                <input asp-for="StartDate" type="date" class="form-control" asp-format="{0:yyyy-MM-dd}" />
+            </div>
+            <div class="col-md-2">
+                <label asp-for="EndDate" class="form-label">Bitiş Tarihi</label>
+                <input asp-for="EndDate" type="date" class="form-control" asp-format="{0:yyyy-MM-dd}" />
+            </div>
+            <div class="col-md-2">
+                <label asp-for="WorkPlaceId" class="form-label">Şube</label>
+                <select asp-for="WorkPlaceId" asp-items="Model.WorkPlaceOptions" class="form-select">
+                    <option value="">Tümü</option>
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label asp-for="StockGroupId" class="form-label">Stok Grubu</label>
+                <select asp-for="StockGroupId" asp-items="Model.StockGroupOptions" class="form-select">
+                    <option value="">Tümü</option>
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label asp-for="StockId" class="form-label">Stok</label>
+                <select asp-for="StockId" asp-items="Model.StockOptions" class="form-select searchable-select">
+                    <option value="">Tümü</option>
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label asp-for="TransactionType" class="form-label">İşlem Türü</label>
+                <select asp-for="TransactionType" asp-items="Model.TransactionTypeOptions" class="form-select">
+                    <option value="">Tümü</option>
+                </select>
+            </div>
+            <div class="col-12 d-flex gap-2">
+                <button type="submit" class="btn btn-primary">Listele</button>
+                <a asp-action="Index" class="btn btn-outline-secondary">Temizle</a>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="card border-0 shadow-sm">
+    <div class="card-body">
+        <div class="border rounded overflow-hidden">
+            <div class="d-flex justify-content-between align-items-center p-2 border-bottom bg-light">
+                <span class="text-muted small">@Model.Groups.Count stok/şube, @Model.LineCount hareket</span>
+                <button type="button" class="btn btn-sm btn-outline-secondary" id="stockMovementReportClearFilters">Filtreleri Temizle</button>
+            </div>
+
+            <div class="table-responsive">
+                <table class="table table-sm table-hover align-middle mb-0" id="stockMovementReportGrid">
+                    <thead>
+                        <tr>
+                            <th>Tarih</th>
+                            <th>Evrak No</th>
+                            <th>İşlem Türü</th>
+                            <th>Cari Hesap / Açıklama</th>
+                            <th class="text-end">Giriş Miktar</th>
+                            <th class="text-end">Çıkış Miktar</th>
+                            <th class="text-end">Bakiye</th>
+                            <th class="text-end">Birim Fiyat</th>
+                            <th class="text-end">Net Tutar</th>
+                            <th class="text-end">Yürüyen Maliyet</th>
+                        </tr>
+                        <tr class="table-light">
+                            <th><input type="text" class="form-control form-control-sm column-filter" data-col="0" placeholder="Ara..." /></th>
+                            <th><input type="text" class="form-control form-control-sm column-filter" data-col="1" placeholder="Ara..." /></th>
+                            <th><input type="text" class="form-control form-control-sm column-filter" data-col="2" placeholder="Ara..." /></th>
+                            <th><input type="text" class="form-control form-control-sm column-filter" data-col="3" placeholder="Ara..." /></th>
+                            <th colspan="6"></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (Model.Groups.Count == 0)
+                        {
+                            <tr class="empty-data-row">
+                                <td colspan="10" class="text-center text-muted">Kayıt bulunamadı.</td>
+                            </tr>
+                        }
+                        else
+                        {
+                            for (var g = 0; g < Model.Groups.Count; g++)
+                            {
+                                var group = Model.Groups[g];
+                                <tr class="report-group-header table-secondary" data-group="@g">
+                                    <td colspan="10">
+                                        <strong>@group.StockCode - @group.StockName</strong>
+                                        <span class="text-muted small">/ @group.WorkPlaceName @(string.IsNullOrWhiteSpace(group.StockUnitCode) ? "" : $"({group.StockUnitCode})")</span>
+                                    </td>
+                                </tr>
+                                <tr class="report-group-opening fst-italic" data-group="@g">
+                                    <td>@Model.StartDate.ToString("dd.MM.yyyy")</td>
+                                    <td></td>
+                                    <td>Devir</td>
+                                    <td>Dönem başı bakiye</td>
+                                    <td></td>
+                                    <td></td>
+                                    <td class="text-end">@Qty(group.OpeningQuantity)</td>
+                                    <td></td>
+                                    <td></td>
+                                    <td class="text-end">@group.OpeningUnitCost.ToString(yuruyenMaliyetFormat, CultureInfo.InvariantCulture)</td>
+                                </tr>
+                                foreach (var line in group.Lines)
+                                {
+                                    <tr class="data-row @(line.Quantity < 0 ? "text-danger" : "")" data-group="@g">
+                                        <td>@line.TransactionDate.ToString("dd.MM.yyyy")</td>
+                                        <td>@line.DocumentNo</td>
+                                        <td>@line.TransactionType</td>
+                                        <td>@(line.AccountName ?? "-")</td>
+                                        <td class="text-end">@(line.Quantity > 0 ? Qty(line.Quantity) : "")</td>
+                                        <td class="text-end">@(line.Quantity < 0 ? Qty(-line.Quantity) : "")</td>
+                                        <td class="text-end">@Qty(line.BalanceQuantity)</td>
+                                        <td class="text-end">@line.UnitPrice.ToString(birimFiyatFormat, CultureInfo.InvariantCulture)</td>
+                                        <td class="text-end">@line.NetAmount.ToString(netTutarFormat, CultureInfo.InvariantCulture)</td>
+                                        <td class="text-end">@line.RunningUnitCost.ToString(yuruyenMaliyetFormat, CultureInfo.InvariantCulture)</td>
+                                    </tr>
+                                }
+                                <tr class="report-group-subtotal table-light fw-semibold" data-group="@g">
+                                    <td colspan="4" class="text-end">@group.StockCode / @group.WorkPlaceName Toplam</td>
+                                    <td class="text-end">@Qty(group.TotalIn)</td>
+                                    <td class="text-end">@Qty(group.TotalOut)</td>
+                                    <td class="text-end">@Qty(group.ClosingQuantity)</td>
+                                    <td></td>
+                                    <td class="text-end">@group.TotalNetAmount.ToString(netTutarFormat, CultureInfo.InvariantCulture)</td>
+                                    <td class="text-end">@group.ClosingUnitCost.ToString(yuruyenMaliyetFormat, CultureInfo.InvariantCulture)</td>
+                                </tr>
+                            }
+                            <tr id="stockMovementReportNoFilterResults" class="d-none">
+                                <td colspan="10" class="text-center text-muted">Filtreye uygun kayıt bulunamadı.</td>
+                            </tr>
+                        }
+                    </tbody>
+                    @if (Model.Groups.Count > 0)
+                    {
+                        <tfoot>
+                            <tr class="table-light fw-semibold">
+                                <td colspan="4" class="text-end">Genel Toplam</td>
+                                <td class="text-end">@Qty(Model.TotalIn)</td>
+                                <td class="text-end">@Qty(Model.TotalOut)</td>
+                                <td></td>
+                                <td></td>
+                                <td class="text-end">@Model.TotalNetAmount.ToString(netTutarFormat, CultureInfo.InvariantCulture)</td>
+                                <td></td>
+                            </tr>
+                        </tfoot>
+                    }
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        (function () {
+            var grid = document.getElementById('stockMovementReportGrid');
+            if (!grid) return;
+
+            var filters = grid.querySelectorAll('.column-filter');
+            var dataRows = grid.querySelectorAll('tbody tr.data-row');
+            var groupRows = grid.querySelectorAll('tbody tr.report-group-header, tbody tr.report-group-opening, tbody tr.report-group-subtotal');
+            var noResultsRow = document.getElementById('stockMovementReportNoFilterResults');
+            var clearButton = document.getElementById('stockMovementReportClearFilters');
+
+            function anyFilterActive() {
+                for (var i = 0; i < filters.length; i++) {
+                    if ((filters[i].value || '').trim()) return true;
+                }
+                return false;
+            }
+
+            function applyFilters() {
+                var active = anyFilterActive();
+                var visibleCount = 0;
+                var visibleGroups = {};
+
+                dataRows.forEach(function (row) {
+                    var visible = true;
+
+                    filters.forEach(function (input) {
+                        var query = (input.value || '').toLocaleLowerCase('tr-TR').trim();
+                        if (!query) return;
+
+                        var colIndex = parseInt(input.getAttribute('data-col'), 10);
+                        var cell = row.cells[colIndex];
+                        var text = (cell ? cell.textContent : '').toLocaleLowerCase('tr-TR');
+                        if (text.indexOf(query) === -1) {
+                            visible = false;
+                        }
+                    });
+
+                    row.classList.toggle('d-none', !visible);
+                    if (visible) {
+                        visibleCount++;
+                        visibleGroups[row.getAttribute('data-group')] = true;
+                    }
+                });
+
+                // Filtre yokken devir satırı olan (hareketsiz) gruplar da görünür kalır.
+                groupRows.forEach(function (row) {
+                    row.classList.toggle('d-none', active && !visibleGroups[row.getAttribute('data-group')]);
+                });
+
+                if (noResultsRow) {
+                    noResultsRow.classList.toggle('d-none', !active || visibleCount > 0);
+                }
+            }
+
+            filters.forEach(function (input) {
+                input.addEventListener('input', applyFilters);
+            });
+
+            if (clearButton) {
+                clearButton.addEventListener('click', function () {
+                    filters.forEach(function (input) {
+                        input.value = '';
+                    });
+                    applyFilters();
+                });
+            }
+        })();
+    </script>
+}

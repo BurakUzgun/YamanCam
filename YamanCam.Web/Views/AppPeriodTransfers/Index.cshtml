@@ -1,0 +1,206 @@
+@using System.Globalization
+@using YamanCam.Web.Services
+@model YamanCam.Web.Models.AppPeriodTransferViewModel
+@{
+    ViewData["Title"] = "Dönem Devri";
+    var kusurat = ViewData["Kusurat"] as IReadOnlyDictionary<string, int>;
+    int Dec(string key, int defaultValue) => NumberFormatHelper.Get(kusurat, key, defaultValue);
+    var miktarFormat = NumberFormatHelper.Format(Dec("Dönem Devri Miktar", 4));
+    var birimFormat = NumberFormatHelper.Format(Dec("Dönem Devri Birim Maliyet", 4));
+    var tutarFormat = NumberFormatHelper.Format(Dec("Dönem Devri Tutar", 2));
+    string Amt(decimal value) => value == 0 ? "-" : value.ToString(tutarFormat, CultureInfo.InvariantCulture);
+    var preview = Model.Preview;
+}
+
+<div class="card border-0 shadow-sm mb-3">
+    <div class="card-body">
+        <div class="mb-3">
+            <h1 class="h4 mb-1">Dönem Devri</h1>
+            <p class="text-muted mb-0">
+                Bağlı olunan <strong>@Model.SourceDatabase</strong> veritabanındaki tanımlar (şirket, şube, kullanıcı ve yetkiler, ayarlar, KDV, hesap planı, stok kartları, üretim tanımları)
+                ve devir tarihindeki kapanış bakiyeleri yeni dönem veritabanına aktarılır. Stok bakiyeleri şube bazında "Devir Girişi" stok açılış fişlerine,
+                hesap bakiyeleri döviz cinsi başına açılış mahsup fişlerine yazılır (belge no: DEVIR-yyyy-...).
+            </p>
+        </div>
+
+        @if (TempData["SuccessMessage"] is string successMessage)
+        {
+            <div class="alert alert-success">
+                <div class="fw-semibold">@successMessage</div>
+                @if (Model.ResultMessages.Count > 0)
+                {
+                    <ul class="small mb-0 mt-1">
+                        @foreach (var message in Model.ResultMessages)
+                        {
+                            <li>@message</li>
+                        }
+                    </ul>
+                }
+                <div class="small mt-1">Yeni döneme geçmek için SQL bağlantı ayarları ekranında (adres: /SqlConnection) veritabanı adını @Model.TargetDatabase olarak değiştirin.</div>
+            </div>
+        }
+
+        <form asp-action="Index" method="post">
+            @Html.AntiForgeryToken()
+            <div asp-validation-summary="ModelOnly" class="alert alert-danger py-2 mb-3"></div>
+
+            <div class="row g-3">
+                <div class="col-md-3">
+                    <label asp-for="TargetDatabase" class="form-label"></label>
+                    <input asp-for="TargetDatabase" class="form-control" placeholder="Cnt_YamanCam_2027" />
+                    <span asp-validation-for="TargetDatabase" class="text-danger"></span>
+                </div>
+                <div class="col-md-2">
+                    <label asp-for="TransferDate" class="form-label"></label>
+                    <input asp-for="TransferDate" type="date" class="form-control" asp-format="{0:yyyy-MM-dd}" />
+                    <span asp-validation-for="TransferDate" class="text-danger"></span>
+                </div>
+                <div class="col-md-4">
+                    <label asp-for="BalanceAccountId" class="form-label"></label>
+                    <select asp-for="BalanceAccountId" asp-items="Model.AccountOptions" class="form-select searchable-select">
+                        <option value="">Seçiniz</option>
+                    </select>
+                    <span asp-validation-for="BalanceAccountId" class="text-danger"></span>
+                </div>
+                <div class="col-md-3">
+                    <label asp-for="ExcludedAccountCodes" class="form-label"></label>
+                    <input asp-for="ExcludedAccountCodes" class="form-control" placeholder="6,7" title="Virgülle ayrılmış hesap kodu önekleri" />
+                    <span asp-validation-for="ExcludedAccountCodes" class="text-danger"></span>
+                </div>
+            </div>
+            <p class="small text-muted mt-2 mb-0">
+                Devir tarihinden <strong>önceki</strong> tüm hareketler devredilir. Devredilmeyecek hesaplar (varsayılan 6 ve 7 ile başlayan gelir/gider hesapları) ile
+                faturaların karşı hesabı olmamasından doğan borç/alacak farkı Devir Fark Hesabı'na yazılır.
+            </p>
+
+            @if (!string.IsNullOrEmpty(Model.TargetStatus))
+            {
+                <div class="alert @(Model.TargetExists ? "alert-warning" : "alert-info") py-2 mt-3 mb-0 small">@Model.TargetStatus</div>
+            }
+
+            <div class="d-flex flex-wrap gap-2 mt-3">
+                <button type="submit" name="command" value="preview" class="btn btn-outline-primary">Önizle</button>
+                @if (preview is not null)
+                {
+                    <button type="submit" name="command" value="execute" class="btn btn-danger"
+                            onclick="return confirm('@Model.TargetDatabase veritabanına devir yapılacak. Hedefte varsa önceki DEVIR belgeleri silinip yeniden yazılacak. Devam edilsin mi?');">
+                        Devri Başlat
+                    </button>
+                }
+            </div>
+        </form>
+    </div>
+</div>
+
+@if (preview is not null)
+{
+    <div class="card border-0 shadow-sm mb-3">
+        <div class="card-body">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <h2 class="h6 mb-0">Stok Devri (@preview.TransferDate.AddDays(-1).ToString("dd.MM.yyyy") gün sonu)</h2>
+                <span class="small text-muted">@preview.StockLines.Count satır, toplam @Amt(preview.StockTotalAmount) TL</span>
+            </div>
+            @if (preview.NegativeStockCount > 0)
+            {
+                <div class="alert alert-warning py-2 small">@preview.NegativeStockCount stoğun bakiyesi eksi; devir fişine eksi miktarla aktarılacak. Devirden önce kontrol edilmesi önerilir.</div>
+            }
+            <div class="table-responsive border rounded" style="max-height:420px;">
+                <table class="table table-sm table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Şube</th>
+                            <th>Stok</th>
+                            <th class="text-end">Miktar</th>
+                            <th class="text-end">Birim Maliyet</th>
+                            <th class="text-end">Tutar</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (preview.StockLines.Count == 0)
+                        {
+                            <tr><td colspan="5" class="text-center text-muted">Devredilecek stok bakiyesi yok.</td></tr>
+                        }
+                        @foreach (var line in preview.StockLines)
+                        {
+                            <tr class="@(line.Quantity < 0 ? "table-warning" : "")">
+                                <td>@line.WorkPlaceName</td>
+                                <td>@line.StockCode - @line.StockName</td>
+                                <td class="text-end">@line.Quantity.ToString(miktarFormat, CultureInfo.InvariantCulture)</td>
+                                <td class="text-end">@line.UnitCost.ToString(birimFormat, CultureInfo.InvariantCulture)</td>
+                                <td class="text-end">@Amt(line.Amount)</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div class="card border-0 shadow-sm">
+        <div class="card-body">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <h2 class="h6 mb-0">Hesap Devri</h2>
+                @if (preview.ExcludedAccountCount > 0)
+                {
+                    <span class="small text-muted">Devredilmeyen @preview.ExcludedAccountCount hesabın net bakiyesi: @Amt(Math.Abs(preview.ExcludedBalance)) @(preview.ExcludedBalance > 0 ? "B" : "A")</span>
+                }
+            </div>
+            @if (preview.Vouchers.Count == 0)
+            {
+                <p class="text-muted mb-0">Devredilecek hesap bakiyesi yok.</p>
+            }
+            @foreach (var voucher in preview.Vouchers)
+            {
+                var isTry = voucher.CurrencyCode == "TRY";
+                <h3 class="h6 mt-3">@voucher.VoucherNo <span class="text-muted small">(@voucher.CurrencyCode@(isTry ? "" : $", ortalama kur {voucher.ExchangeRate.ToString("0.####", CultureInfo.InvariantCulture)}"))</span></h3>
+                <div class="table-responsive border rounded" style="max-height:420px;">
+                    <table class="table table-sm table-hover align-middle mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Hesap</th>
+                                <th class="text-end">Borç (TL)</th>
+                                <th class="text-end">Alacak (TL)</th>
+                                @if (!isTry)
+                                {
+                                    <th class="text-end">Döviz Borç</th>
+                                    <th class="text-end">Döviz Alacak</th>
+                                }
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var line in voucher.Lines)
+                            {
+                                <tr class="@(line.IsBalancing ? "table-info fst-italic" : "")">
+                                    <td>@line.AccountCode - @line.AccountName @(line.IsBalancing ? "(devir farkı)" : "")</td>
+                                    <td class="text-end">@Amt(line.DebitAmount)</td>
+                                    <td class="text-end">@Amt(line.CreditAmount)</td>
+                                    @if (!isTry)
+                                    {
+                                        <td class="text-end">@Amt(line.CurrencyDebitAmount)</td>
+                                        <td class="text-end">@Amt(line.CurrencyCreditAmount)</td>
+                                    }
+                                </tr>
+                            }
+                        </tbody>
+                        <tfoot>
+                            <tr class="table-light fw-semibold">
+                                <td class="text-end">Toplam</td>
+                                <td class="text-end">@Amt(voucher.TotalDebit)</td>
+                                <td class="text-end">@Amt(voucher.TotalCredit)</td>
+                                @if (!isTry)
+                                {
+                                    <td class="text-end">@Amt(voucher.TotalCurrencyDebit)</td>
+                                    <td class="text-end">@Amt(voucher.TotalCurrencyCredit)</td>
+                                }
+                            </tr>
+                        </tfoot>
+                    </table>
+                </div>
+            }
+            <p class="small text-muted mt-2 mb-0">
+                Dövizli fişlerde her hesabın TL ve döviz bakiyesi ayrı ayrı aynen aktarılır; fiş kuru bilgi amaçlıdır.
+                Bu fişleri yeni dönemde Mahsup Fişi ekranından açıp yeniden kaydetmeyin; ekran TL tutarları kurdan yeniden hesaplar.
+            </p>
+        </div>
+    </div>
+}

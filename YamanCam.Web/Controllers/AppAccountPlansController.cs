@@ -12,12 +12,21 @@ public class AppAccountPlansController : Controller
     private readonly ApplicationDbContext _context;
     private readonly IAppLogService _appLogService;
     private readonly IUserRightService _userRightService;
+    private readonly IAccountMovementService _accountMovementService;
+    private readonly IAppSettingService _appSettingService;
 
-    public AppAccountPlansController(ApplicationDbContext context, IAppLogService appLogService, IUserRightService userRightService)
+    public AppAccountPlansController(
+        ApplicationDbContext context,
+        IAppLogService appLogService,
+        IUserRightService userRightService,
+        IAccountMovementService accountMovementService,
+        IAppSettingService appSettingService)
     {
         _context = context;
         _appLogService = appLogService;
         _userRightService = userRightService;
+        _accountMovementService = accountMovementService;
+        _appSettingService = appSettingService;
     }
 
     [HttpGet]
@@ -54,7 +63,7 @@ public class AppAccountPlansController : Controller
             })
             .ToListAsync();
 
-        var balances = await BuildAccountBalancesAsync();
+        var balances = await _accountMovementService.BuildBalancesAsync();
 
         foreach (var account in accounts)
         {
@@ -68,8 +77,13 @@ public class AppAccountPlansController : Controller
         });
     }
 
+    /// <summary>
+    /// Hesap ekstresi. Hareketler IAccountMovementService'ten gelir: muhasebe fişleri ile
+    /// birlikte bu hesaba kesilmiş alış/satış/iade/gümrük-nakliye faturaları da listelenir.
+    /// Başlangıç tarihi verilirse öncesi devir olarak gösterilir.
+    /// </summary>
     [HttpGet]
-    public async Task<IActionResult> Extre(int id)
+    public async Task<IActionResult> Extre(int id, DateTime? startDate, DateTime? endDate)
     {
         var denied = await EnsureAdmin();
         if (denied is not null)
@@ -77,127 +91,14 @@ public class AppAccountPlansController : Controller
             return denied;
         }
 
-        var account = await _context.AppAccountPlans.AsNoTracking().FirstOrDefaultAsync(x => x.RecId == id);
-        if (account is null)
+        var vm = await _accountMovementService.BuildStatementAsync(id, startDate, endDate);
+        if (vm is null)
         {
             return NotFound();
         }
 
-        // Ust hesap ekstresi: kodu bu hesabin koduyla baslayan tum alt hesaplarin
-        // (kendisi dahil) hareketlerini kapsar (bakiye hesaplamasiyla ayni mantik).
-        var scopeAccountIds = await _context.AppAccountPlans.AsNoTracking()
-            .Where(x => x.AccountCode.StartsWith(account.AccountCode))
-            .Select(x => x.RecId)
-            .ToListAsync();
-
-        var lines = await _context.AppJournalVoucherLines.AsNoTracking()
-            .Where(l => scopeAccountIds.Contains(l.AccountId) && l.Voucher != null && l.Voucher.IsActive != false)
-            .OrderBy(l => l.Voucher!.VoucherDate)
-            .ThenBy(l => l.Voucher!.RecId)
-            .ThenBy(l => l.LineNo)
-            .Select(l => new
-            {
-                l.Voucher!.VoucherDate,
-                l.Voucher.VoucherType,
-                l.Voucher.RecId,
-                l.Voucher.VoucherNo,
-                CompanyName = l.Voucher.Company != null ? l.Voucher.Company.CompanyName : null,
-                WorkPlaceName = l.Voucher.WorkPlace != null ? l.Voucher.WorkPlace.WorkPlaceName : null,
-                LineDescription = l.Description,
-                VoucherDescription = l.Voucher.Description,
-                LineAccountCode = l.Account != null ? l.Account.AccountCode : null,
-                LineAccountName = l.Account != null ? l.Account.AccountName : null,
-                l.DebitAmount,
-                l.CreditAmount
-            })
-            .ToListAsync();
-
-        var items = new List<AppAccountStatementItemViewModel>();
-        var running = 0m;
-        foreach (var line in lines)
-        {
-            running += line.DebitAmount - line.CreditAmount;
-            items.Add(new AppAccountStatementItemViewModel
-            {
-                VoucherDate = line.VoucherDate,
-                VoucherType = line.VoucherType,
-                VoucherTypeLabel = GetVoucherTypeLabel(line.VoucherType),
-                VoucherControllerName = GetVoucherControllerName(line.VoucherType),
-                VoucherRecId = line.RecId,
-                VoucherNo = line.VoucherNo,
-                CompanyName = line.CompanyName,
-                WorkPlaceName = line.WorkPlaceName,
-                AccountCode = line.LineAccountCode ?? account.AccountCode,
-                AccountName = line.LineAccountName ?? account.AccountName,
-                Description = line.LineDescription ?? line.VoucherDescription,
-                DebitAmount = line.DebitAmount,
-                CreditAmount = line.CreditAmount,
-                RunningBalance = running
-            });
-        }
-
-        return View(new AppAccountStatementViewModel
-        {
-            AccountId = account.RecId,
-            AccountCode = account.AccountCode,
-            AccountName = account.AccountName,
-            IsGroupAccount = scopeAccountIds.Count > 1,
-            TotalDebit = items.Sum(x => x.DebitAmount),
-            TotalCredit = items.Sum(x => x.CreditAmount),
-            ClosingBalance = running,
-            Items = items
-        });
-    }
-
-    private static string GetVoucherTypeLabel(string voucherType) => voucherType switch
-    {
-        AppJournalVoucherTypes.Tediye => "Tediye Fişi",
-        AppJournalVoucherTypes.Tahsilat => "Tahsilat Fişi",
-        _ => "Mahsup Fişi"
-    };
-
-    private static string GetVoucherControllerName(string voucherType) => voucherType switch
-    {
-        AppJournalVoucherTypes.Tediye => "AppPaymentVouchers",
-        AppJournalVoucherTypes.Tahsilat => "AppReceiptVouchers",
-        _ => "AppJournalVouchers"
-    };
-
-    /// <summary>
-    /// Her hesabın bakiyesini, kodu bu hesabın kodu ile başlayan tüm hesapların (kendisi dahil)
-    /// doğrudan hareketlerini toplayarak hesaplar. Üst hesap - alt hesap ilişkisi ParentAccountId
-    /// kolonuna değil, hesap kodu önekine (ör. "100" hesabı "100.01", "100.02.01" ... hesaplarını
-    /// kapsar; "1" hesabı "10", "100", "100.01" ... hepsini kapsar) dayandığı için, ParentAccountId
-    /// eksik/eski kayıtlarda boş olsa bile üst hesap bakiyeleri doğru hesaplanır.
-    /// </summary>
-    private async Task<Dictionary<int, decimal>> BuildAccountBalancesAsync()
-    {
-        var directBalances = await _context.AppJournalVoucherLines.AsNoTracking()
-            .Where(l => l.Voucher != null && l.Voucher.IsActive != false)
-            .GroupBy(l => l.AccountId)
-            .Select(g => new { AccountId = g.Key, Balance = g.Sum(x => x.DebitAmount) - g.Sum(x => x.CreditAmount) })
-            .ToListAsync();
-
-        var accounts = await _context.AppAccountPlans.AsNoTracking()
-            .Select(x => new { x.RecId, x.AccountCode })
-            .ToListAsync();
-
-        var codeByAccountId = accounts.ToDictionary(x => x.RecId, x => x.AccountCode);
-
-        var balancesByCode = directBalances
-            .Where(x => codeByAccountId.ContainsKey(x.AccountId))
-            .Select(x => new { Code = codeByAccountId[x.AccountId], x.Balance })
-            .ToList();
-
-        var totals = new Dictionary<int, decimal>();
-        foreach (var account in accounts)
-        {
-            totals[account.RecId] = balancesByCode
-                .Where(x => x.Code.StartsWith(account.AccountCode, StringComparison.Ordinal))
-                .Sum(x => x.Balance);
-        }
-
-        return totals;
+        ViewData["Kusurat"] = await _appSettingService.GetKusuratMapAsync();
+        return View(vm);
     }
 
     [HttpGet]

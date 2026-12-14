@@ -1,0 +1,160 @@
+@using System.Globalization
+@using YamanCam.Web.Models
+@using YamanCam.Web.Services
+@model YamanCam.Web.Models.AppProductionYieldReportViewModel
+@{
+    ViewData["Title"] = "Üretim Randıman Raporu";
+    var kusurat = ViewData["Kusurat"] as IReadOnlyDictionary<string, int>;
+    int Dec(string key, int defaultValue) => NumberFormatHelper.Get(kusurat, key, defaultValue);
+    var miktarFormat = NumberFormatHelper.Format(Dec("Randıman Raporu Miktar", 2));
+    var oranFormat = NumberFormatHelper.Format(Dec("Randıman Raporu Oran", 2));
+    string Qty(decimal value) => value.ToString(miktarFormat, CultureInfo.InvariantCulture);
+    string Pct(decimal? value) => value.HasValue ? "%" + value.Value.ToString(oranFormat, CultureInfo.InvariantCulture) : "-";
+}
+
+<div class="card border-0 shadow-sm mb-3">
+    <div class="card-body">
+        <div class="d-flex justify-content-between align-items-start mb-3">
+            <div>
+                <h1 class="h4 mb-1">Üretim Randıman Raporu</h1>
+                <p class="text-muted mb-0">Üretime sevk edilen hammadde, elde edilen net üretim, fire ve randıman oranları (üretim fişleri, üretim tarihine göre).</p>
+            </div>
+        </div>
+
+        <form method="get" class="row g-2 align-items-end">
+            <div class="col-md-2">
+                <label asp-for="StartDate" class="form-label">Başlangıç Tarihi</label>
+                <input asp-for="StartDate" type="date" class="form-control" asp-format="{0:yyyy-MM-dd}" />
+            </div>
+            <div class="col-md-2">
+                <label asp-for="EndDate" class="form-label">Bitiş Tarihi</label>
+                <input asp-for="EndDate" type="date" class="form-control" asp-format="{0:yyyy-MM-dd}" />
+            </div>
+            <div class="col-md-3">
+                <label asp-for="WorkPlaceId" class="form-label">Şube</label>
+                <select asp-for="WorkPlaceId" asp-items="Model.WorkPlaceOptions" class="form-select">
+                    <option value="">Tümü</option>
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label asp-for="Period" class="form-label">Dönem</label>
+                <select asp-for="Period" class="form-select">
+                    @foreach (var p in AppProductionReportPeriods.All)
+                    {
+                        <option value="@p" selected="@(Model.Period == p ? "selected" : null)">@p</option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-3 d-flex gap-2">
+                <button type="submit" class="btn btn-primary">Listele</button>
+                <a asp-action="Index" class="btn btn-outline-secondary">Temizle</a>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="card border-0 shadow-sm">
+    <div class="card-body">
+        <div class="row g-3 mb-3">
+            <div class="col-md-3">
+                <div class="border rounded p-2 text-center">
+                    <div class="text-muted small">Üretime Sevk Edilen</div>
+                    <div class="fw-semibold">@Qty(Model.Total.RawMaterialQuantity)</div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="border rounded p-2 text-center">
+                    <div class="text-muted small">Elde Edilen Net Üretim</div>
+                    <div class="fw-semibold">@Qty(Model.Total.ProductQuantity)</div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="border rounded p-2 text-center">
+                    <div class="text-muted small">Fire</div>
+                    <div class="fw-semibold">@Qty(Model.Total.WasteQuantity) (@Pct(Model.Total.WasteRate))</div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="border rounded p-2 text-center">
+                    <div class="text-muted small">Randıman</div>
+                    <div class="fw-semibold">@Pct(Model.Total.YieldRate)</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="table-responsive border rounded">
+            <table class="table table-sm table-hover align-middle mb-0" id="yieldGrid">
+                <thead class="table-light">
+                    <tr>
+                        <th>Hammadde</th>
+                        <th>Mamul</th>
+                        <th class="text-end">Satır</th>
+                        <th class="text-end">Sevk Edilen</th>
+                        <th class="text-end">Net Üretim</th>
+                        <th class="text-end">Fire</th>
+                        <th class="text-end">Fire %</th>
+                        <th class="text-end">Tanımlı Fire %</th>
+                        <th class="text-end">Randıman %</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (Model.Periods.Count == 0)
+                    {
+                        <tr>
+                            <td colspan="9" class="text-center text-muted">Seçilen dönemde üretim fişi bulunamadı.</td>
+                        </tr>
+                    }
+                    @foreach (var period in Model.Periods)
+                    {
+                        <tr class="table-secondary">
+                            <td colspan="9" class="fw-semibold">@period.Label</td>
+                        </tr>
+                        foreach (var row in period.Rows)
+                        {
+                            <tr>
+                                <td>@row.RawMaterialName</td>
+                                <td>@row.ProductName</td>
+                                <td class="text-end">@row.VoucherLineCount</td>
+                                <td class="text-end">@Qty(row.RawMaterialQuantity)</td>
+                                <td class="text-end">@Qty(row.ProductQuantity) @row.UnitCode</td>
+                                <td class="text-end">@Qty(row.WasteQuantity)</td>
+                                <td class="text-end">@Pct(row.WasteRate)</td>
+                                <td class="text-end text-muted">@Pct(row.ExpectedWasteRate)</td>
+                                <td class="text-end fw-semibold">@Pct(row.YieldRate)</td>
+                            </tr>
+                        }
+                        <tr class="fw-semibold">
+                            <td colspan="2" class="text-end">@period.Label Toplamı</td>
+                            <td class="text-end">@period.Total.VoucherLineCount</td>
+                            <td class="text-end">@Qty(period.Total.RawMaterialQuantity)</td>
+                            <td class="text-end">@Qty(period.Total.ProductQuantity)</td>
+                            <td class="text-end">@Qty(period.Total.WasteQuantity)</td>
+                            <td class="text-end">@Pct(period.Total.WasteRate)</td>
+                            <td class="text-end text-muted">@Pct(period.Total.ExpectedWasteRate)</td>
+                            <td class="text-end">@Pct(period.Total.YieldRate)</td>
+                        </tr>
+                    }
+                </tbody>
+                @if (Model.Periods.Count > 1)
+                {
+                    <tfoot>
+                        <tr class="table-light fw-semibold">
+                            <td colspan="2" class="text-end">Genel Toplam</td>
+                            <td class="text-end">@Model.Total.VoucherLineCount</td>
+                            <td class="text-end">@Qty(Model.Total.RawMaterialQuantity)</td>
+                            <td class="text-end">@Qty(Model.Total.ProductQuantity)</td>
+                            <td class="text-end">@Qty(Model.Total.WasteQuantity)</td>
+                            <td class="text-end">@Pct(Model.Total.WasteRate)</td>
+                            <td class="text-end text-muted">@Pct(Model.Total.ExpectedWasteRate)</td>
+                            <td class="text-end">@Pct(Model.Total.YieldRate)</td>
+                        </tr>
+                    </tfoot>
+                }
+            </table>
+        </div>
+        <p class="small text-muted mt-2 mb-0">
+            Randıman = Net Üretim / Sevk Edilen. Tanımlı Fire %, üretim fişlerine girilen fire oranlarının miktar ağırlıklı ortalamasıdır;
+            gerçekleşen fire ile karşılaştırmak içindir. Toplamlarda farklı birimler (kg, ton vb.) birlikte toplanır.
+        </p>
+    </div>
+</div>

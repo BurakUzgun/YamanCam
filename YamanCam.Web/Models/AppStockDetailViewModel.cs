@@ -16,6 +16,12 @@ public static class AppStockMovementTypes
     public const string ProductionOut = "Üretim Çıkış";
     public const string Issue = "Çıkış";
 
+    public static readonly string[] All =
+    {
+        Opening, Purchase, FreightCost, SalesReturn, TransferIn, ProductionIn,
+        TransferOut, PurchaseReturn, Sales, ProductionOut, Issue
+    };
+
     /// <summary>
     /// Aynı tarihteki işlemler arasındaki sıralama önceliği: önce şubeye giren
     /// işlemler (Açılış, Alış, Nakliye Maliyeti, Satış İade, Transfer Giriş, Üretim
@@ -78,7 +84,7 @@ public class AppStockDetailBranchSummaryViewModel
 /// <summary>
 /// Detay ızgarasında bir şubeye ait hareketleri gruplar. Bakiye Adet ve Yürüyen Maliyet
 /// bu grup içindeki satırlar üzerinden, şubeye özel olarak hesaplanır (bkz.
-/// AppStocksController.ComputeRunningTotals).
+/// StockMovementService.ComputeRunningTotals).
 /// </summary>
 public class AppStockDetailBranchGroupViewModel
 {
@@ -91,6 +97,7 @@ public class AppStockDetailBranchGroupViewModel
 
 public class AppStockDetailLineViewModel
 {
+    public int StockId { get; set; }
     public int WorkPlaceId { get; set; }
     public string WorkPlaceName { get; set; } = string.Empty;
     public DateTime TransactionDate { get; set; }

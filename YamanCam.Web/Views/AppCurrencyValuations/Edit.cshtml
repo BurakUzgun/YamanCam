@@ -1,0 +1,239 @@
+@model YamanCam.Web.Models.AppCurrencyValuationEditViewModel
+@using System.Globalization
+@using YamanCam.Web.Services
+@{
+    var isNew = Model.RecId == 0;
+    ViewData["Title"] = isNew ? "Yeni Kur Değerlemesi" : "Kur Değerlemesi Düzenle";
+
+    var kusurat = ViewData["Kusurat"] as IReadOnlyDictionary<string, int>;
+    int Dec(string key, int defaultValue) => NumberFormatHelper.Get(kusurat, key, defaultValue);
+    var rateDec = Dec("Kur Değerlemesi Kur", 4);
+    var rateFormat = NumberFormatHelper.Format(rateDec);
+    var tutarFormat = NumberFormatHelper.Format(Dec("Kur Değerlemesi Tutar", 2));
+    var dovizFormat = NumberFormatHelper.Format(Dec("Kur Değerlemesi Döviz Tutar", 2));
+    string Bal(decimal value, string format) => value == 0
+        ? 0m.ToString(format, CultureInfo.InvariantCulture)
+        : $"{Math.Abs(value).ToString(format, CultureInfo.InvariantCulture)} {(value > 0 ? "B" : "A")}";
+    var showRows = Model.IsPreview || !isNew;
+}
+
+<div class="card border-0 shadow-sm mb-3">
+    <div class="card-body">
+        <form asp-action="@(isNew ? "Create" : "Edit")" method="post" id="valuationForm">
+            @Html.AntiForgeryToken()
+            <input asp-for="RecId" type="hidden" />
+
+            <div class="d-flex justify-content-between align-items-start mb-3">
+                <div>
+                    <h1 class="h4 mb-1">@ViewData["Title"]</h1>
+                    <p class="text-muted small mb-0">
+                        Dövizli hesapların (hesap kartında döviz kodu TRY olmayan) değerleme tarihindeki döviz bakiyesi girilen kurla TL'ye çevrilir.
+                        TL bakiyeyle arasındaki fark kur farkı gelir/gider hesabına tek bir mahsup fişiyle aktarılır.
+                    </p>
+                </div>
+                @if (Model.JournalVoucherId.HasValue)
+                {
+                    <a asp-controller="AppJournalVouchers" asp-action="Edit" asp-route-id="@Model.JournalVoucherId" class="btn btn-outline-primary btn-sm text-nowrap">Mahsup Fişi: @Model.JournalVoucherNo</a>
+                }
+            </div>
+
+            @if (TempData["SuccessMessage"] is string successMessage)
+            {
+                <div class="alert alert-success">@successMessage</div>
+            }
+
+            <div asp-validation-summary="ModelOnly" class="text-danger mb-3"></div>
+
+            <h2 class="h6 text-muted mb-3">Değerleme Bilgileri</h2>
+            <div class="row g-3">
+                <div class="col-md-2">
+                    <label asp-for="ValuationDate" class="form-label"></label>
+                    <input asp-for="ValuationDate" type="date" class="form-control" asp-format="{0:yyyy-MM-dd}" />
+                    <span asp-validation-for="ValuationDate" class="text-danger"></span>
+                </div>
+                <div class="col-md-4">
+                    <label asp-for="GainAccountId" class="form-label"></label>
+                    <select asp-for="GainAccountId" asp-items="Model.AccountOptions" class="form-select searchable-select">
+                        <option value="">Seçiniz</option>
+                    </select>
+                    <span asp-validation-for="GainAccountId" class="text-danger"></span>
+                </div>
+                <div class="col-md-4">
+                    <label asp-for="LossAccountId" class="form-label"></label>
+                    <select asp-for="LossAccountId" asp-items="Model.AccountOptions" class="form-select searchable-select">
+                        <option value="">Seçiniz</option>
+                    </select>
+                    <span asp-validation-for="LossAccountId" class="text-danger"></span>
+                </div>
+                <div class="col-md-10">
+                    <label asp-for="Description" class="form-label"></label>
+                    <input asp-for="Description" class="form-control" placeholder="Boş bırakılırsa: Kur değerlemesi gg.aa.yyyy" />
+                    <span asp-validation-for="Description" class="text-danger"></span>
+                </div>
+            </div>
+
+            <h2 class="h6 text-muted mt-4 mb-3">Değerleme Kurları</h2>
+            <div class="table-responsive" style="max-width:420px;">
+                <table class="table table-sm align-middle mb-2">
+                    <thead>
+                        <tr>
+                            <th style="width:120px;">Döviz</th>
+                            <th class="text-end">Kur</th>
+                            <th style="width:50px;"></th>
+                        </tr>
+                    </thead>
+                    <tbody id="ratesBody">
+                        @for (var i = 0; i < Model.Rates.Count; i++)
+                        {
+                            <tr class="rate-row">
+                                <td>
+                                    <input type="text" name="Rates[@i].CurrencyCode" maxlength="3" class="form-control form-control-sm text-uppercase rate-code" value="@Model.Rates[i].CurrencyCode" />
+                                    <span class="text-danger small">@Html.ValidationMessage($"Rates[{i}].CurrencyCode")</span>
+                                </td>
+                                <td>
+                                    <input type="number" step="any" min="0" name="Rates[@i].ExchangeRate" class="form-control form-control-sm text-end rate-value" value="@(Model.Rates[i].ExchangeRate == 0 ? "" : Model.Rates[i].ExchangeRate.ToString("F" + rateDec, CultureInfo.InvariantCulture))" />
+                                    <span class="text-danger small">@Html.ValidationMessage($"Rates[{i}].ExchangeRate")</span>
+                                </td>
+                                <td class="text-center">
+                                    <button type="button" class="btn btn-sm btn-outline-danger rate-remove">&times;</button>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            <div class="mb-4">
+                <button type="button" class="btn btn-sm btn-outline-secondary" id="addRateBtn">Döviz Ekle</button>
+            </div>
+
+            <div class="d-flex flex-wrap gap-2 mt-4">
+                <button type="submit" name="command" value="preview" class="btn btn-outline-primary">Hesapla (Önizle)</button>
+                <button type="submit" name="command" value="save" class="btn btn-primary"
+                        onclick="return confirm('Kur farkları hesaplanıp mahsup fişi oluşturulacak/güncellenecek. Devam edilsin mi?');">
+                    Kaydet ve Fişi Oluştur
+                </button>
+                <a asp-action="Index" class="btn btn-outline-secondary">Vazgeç</a>
+            </div>
+        </form>
+
+        @if (!isNew)
+        {
+            <form asp-action="Delete" asp-route-id="@Model.RecId" method="post" class="mt-3 pt-3 border-top">
+                @Html.AntiForgeryToken()
+                <button type="submit"
+                        class="btn btn-outline-danger"
+                        onclick="return confirm('Bu kur değerlemesini ve bağlı mahsup fişini silmek istediğinize emin misiniz?');">
+                    Kaydı Sil
+                </button>
+            </form>
+        }
+    </div>
+</div>
+
+@if (showRows)
+{
+    <div class="card border-0 shadow-sm">
+        <div class="card-body">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <h2 class="h6 mb-0">@(Model.IsPreview ? "Önizleme (henüz kaydedilmedi)" : "Kur Farkları")</h2>
+                <span class="small text-muted">@Model.ValuationDate.ToString("dd.MM.yyyy") gün sonu bakiyeleri@(isNew ? "" : ", bu değerlemenin kendi fişi hariç")</span>
+            </div>
+
+            <div class="table-responsive border rounded">
+                <table class="table table-sm table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Hesap Kodu</th>
+                            <th>Hesap Adı</th>
+                            <th>Döviz</th>
+                            <th class="text-end">Döviz Bakiye</th>
+                            <th class="text-end">Mevcut TL Bakiye</th>
+                            <th class="text-end">Kur</th>
+                            <th class="text-end">Değerlenmiş TL</th>
+                            <th class="text-end">Kur Farkı</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (Model.Rows.Count == 0)
+                        {
+                            <tr>
+                                <td colspan="8" class="text-center text-muted">Değerlenecek dövizli hesap bakiyesi bulunamadı.</td>
+                            </tr>
+                        }
+                        @foreach (var row in Model.Rows)
+                        {
+                            <tr>
+                                <td>@row.AccountCode</td>
+                                <td>@row.AccountName</td>
+                                <td>@row.CurrencyCode</td>
+                                <td class="text-end text-nowrap">@Bal(row.CurrencyBalance, dovizFormat)</td>
+                                <td class="text-end text-nowrap">@Bal(row.TryBalance, tutarFormat)</td>
+                                <td class="text-end">@row.ExchangeRate.ToString(rateFormat, CultureInfo.InvariantCulture)</td>
+                                <td class="text-end text-nowrap">@Bal(row.ValuedBalance, tutarFormat)</td>
+                                <td class="text-end text-nowrap @(row.Difference > 0 ? "text-success" : row.Difference < 0 ? "text-danger" : "text-muted")">
+                                    @(row.Difference == 0 ? "-" : $"{(row.Difference > 0 ? "+" : "-")}{Math.Abs(row.Difference).ToString(tutarFormat, CultureInfo.InvariantCulture)}")
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                    @if (Model.Rows.Count > 0)
+                    {
+                        <tfoot>
+                            <tr class="table-light fw-semibold">
+                                <td colspan="7" class="text-end">Kur Farkı Geliri (Gelir hesabına alacak)</td>
+                                <td class="text-end text-success">@Model.TotalGain.ToString(tutarFormat, CultureInfo.InvariantCulture)</td>
+                            </tr>
+                            <tr class="table-light fw-semibold">
+                                <td colspan="7" class="text-end">Kur Farkı Gideri (Gider hesabına borç)</td>
+                                <td class="text-end text-danger">@Model.TotalLoss.ToString(tutarFormat, CultureInfo.InvariantCulture)</td>
+                            </tr>
+                        </tfoot>
+                    }
+                </table>
+            </div>
+            <p class="small text-muted mt-2 mb-0">
+                Kur farkı pozitifse hesap borçlandırılır, negatifse alacaklandırılır. Döviz bakiyesine yalnızca hesabın kendi dövizindeki hareketler girer;
+                TL bakiyeye hesabın tüm hareketleri (TL fişler ve önceki kur değerlemeleri dahil) girer.
+            </p>
+        </div>
+    </div>
+}
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+    <script>
+        (function () {
+            var body = document.getElementById('ratesBody');
+            var addBtn = document.getElementById('addRateBtn');
+
+            function reindex() {
+                body.querySelectorAll('tr.rate-row').forEach(function (row, i) {
+                    row.querySelector('.rate-code').name = 'Rates[' + i + '].CurrencyCode';
+                    row.querySelector('.rate-value').name = 'Rates[' + i + '].ExchangeRate';
+                });
+            }
+
+            function bindRemove(row) {
+                row.querySelector('.rate-remove').addEventListener('click', function () {
+                    row.remove();
+                    reindex();
+                });
+            }
+
+            body.querySelectorAll('tr.rate-row').forEach(bindRemove);
+
+            addBtn.addEventListener('click', function () {
+                var row = document.createElement('tr');
+                row.className = 'rate-row';
+                row.innerHTML =
+                    '<td><input type="text" maxlength="3" class="form-control form-control-sm text-uppercase rate-code" /></td>' +
+                    '<td><input type="number" step="any" min="0" class="form-control form-control-sm text-end rate-value" /></td>' +
+                    '<td class="text-center"><button type="button" class="btn btn-sm btn-outline-danger rate-remove">&times;</button></td>';
+                body.appendChild(row);
+                bindRemove(row);
+                reindex();
+                row.querySelector('.rate-code').focus();
+            });
+        })();
+    </script>
+}

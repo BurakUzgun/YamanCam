@@ -13,7 +13,7 @@ namespace YamanCam.Web.Controllers;
 /// Alış İade Faturası giriş ekranı. Stoktan çıkış olduğu için Satış Faturası ile aynı
 /// mantıkla ele alınır: satır KDV varsayılanı stok kartındaki Satış KDV'sinden gelir
 /// (AppSalesInvoicesController ile aynı), Stok Detay ekranında da Satış gibi negatif
-/// miktar/maliyet olarak işlenir (bkz. AppStocksController.BuildStockMovementsAsync).
+/// miktar/maliyet olarak işlenir (bkz. StockMovementService.BuildMovementsAsync).
 /// Yapısal olarak AppPurchaseInvoicesController (Alış Faturası) ile birebir aynıdır —
 /// aynı App_PurchaseInvoice/App_PurchaseInvoiceLine tablolarını ve aynı view model'leri
 /// kullanır; tek fark App_PurchaseInvoice.IsReturn = true olarak kaydedilmesi ve

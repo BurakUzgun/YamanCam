@@ -52,6 +52,14 @@ public static class AppScreenRights
         new() { Code = "AppProductionDefinitions", Name = "Üretim Tanımları" },
         new() { Code = "AppProductionVouchers", Name = "Stok Ürün Üretim Fişleri" },
         new() { Code = "AppStockCounts", Name = "Sayım Kayıtları" },
+        new() { Code = "AppStockMovementReports", Name = "Stok Hareketleri Raporu", HasDelete = false },
+        new() { Code = "AppStockStatusReports", Name = "Stok Durum Raporu", HasDelete = false },
+        new() { Code = "AppAccountStatementReports", Name = "Cari Extre Raporu", HasDelete = false },
+        new() { Code = "AppCurrencyValuations", Name = "Kur Değerlemesi", HasDelete = true },
+        new() { Code = "AppTrialBalanceReports", Name = "Mizan", HasDelete = false },
+        new() { Code = "AppProductionYieldReports", Name = "Üretim Randıman Raporu", HasDelete = false },
+        new() { Code = "AppProductionCostReports", Name = "Dönem Sonu Birim Üretim Maliyet", HasDelete = false },
+        new() { Code = "AppPeriodTransfers", Name = "Dönem Devri", HasDelete = false },
         new() { Code = "AppSettings", Name = "Ayarlar" },
     ];
 

@@ -7,6 +7,8 @@ public class AppStockCountListItemViewModel
     public DateTime EndDate { get; set; }
     public string? WorkPlaceName { get; set; }
     public int LineCount { get; set; }
+    public string? DifferenceIssueNo { get; set; }
+    public string? DifferenceOpeningNo { get; set; }
 }
 
 public class AppStockCountListViewModel
