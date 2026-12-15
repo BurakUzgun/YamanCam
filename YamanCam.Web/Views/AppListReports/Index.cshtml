@@ -1,0 +1,140 @@
+@using System.Globalization
+@using YamanCam.Web.Models
+@using YamanCam.Web.Services
+@model YamanCam.Web.Models.AppListReportViewModel
+@{
+    ViewData["Title"] = Model.Title;
+    var kusurat = ViewData["Kusurat"] as IReadOnlyDictionary<string, int>;
+    var tutarFormat = NumberFormatHelper.Format(NumberFormatHelper.Get(kusurat, "Liste Raporları Tutar", 2));
+    string Amt(decimal value) => value.ToString(tutarFormat, CultureInfo.InvariantCulture);
+    var branches = Model.Rows.GroupBy(x => x.WorkPlaceName).ToList();
+    var colCount = Model.IsInvoice ? 8 : 7;
+}
+
+<div class="card border-0 shadow-sm mb-3">
+    <div class="card-body">
+        <div class="d-flex justify-content-between align-items-start mb-3">
+            <div>
+                <h1 class="h4 mb-1">@Model.Title</h1>
+                <p class="text-muted mb-0 no-print">Şube gruplu liste; her şube için ara toplam ve genel toplam. Tutarlar TL'dir.</p>
+                <p class="small mb-0 print-only">Tarih: @Model.StartDate.ToString("dd.MM.yyyy") - @Model.EndDate.ToString("dd.MM.yyyy") &nbsp;|&nbsp; Şube: @(Model.WorkPlaceName ?? "Tümü")</p>
+            </div>
+            <button type="button" class="btn btn-outline-secondary btn-sm no-print" onclick="window.print()">Yazdır / PDF</button>
+        </div>
+
+        <form method="get" class="row g-2 align-items-end no-print">
+            <input type="hidden" name="kind" value="@Model.Kind" />
+            <div class="col-md-2">
+                <label asp-for="StartDate" class="form-label">Başlangıç Tarihi</label>
+                <input asp-for="StartDate" type="date" class="form-control" asp-format="{0:yyyy-MM-dd}" />
+            </div>
+            <div class="col-md-2">
+                <label asp-for="EndDate" class="form-label">Bitiş Tarihi</label>
+                <input asp-for="EndDate" type="date" class="form-control" asp-format="{0:yyyy-MM-dd}" />
+            </div>
+            <div class="col-md-3">
+                <label asp-for="WorkPlaceId" class="form-label">Şube</label>
+                <select asp-for="WorkPlaceId" asp-items="Model.WorkPlaceOptions" class="form-select">
+                    <option value="">Tümü</option>
+                </select>
+            </div>
+            <div class="col-md-3 d-flex gap-2">
+                <button type="submit" class="btn btn-primary">Listele</button>
+                <a asp-action="Index" asp-route-kind="@Model.Kind" class="btn btn-outline-secondary">Temizle</a>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="card border-0 shadow-sm">
+    <div class="card-body">
+        <div class="table-responsive">
+            <table class="table table-sm table-hover align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th>Tarih</th>
+                        <th>@(Model.IsInvoice ? "Fatura No" : "Fiş No")</th>
+                        <th>Hesap Kodu</th>
+                        <th>@(Model.IsInvoice ? "Ünvan" : "Hesap Adı")</th>
+                        <th>@(Model.Kind == AppListReportKinds.Freight ? "Fatura Türü" : "Açıklama")</th>
+                        @if (Model.IsInvoice)
+                        {
+                            <th class="text-end">Matrah</th>
+                            <th class="text-end">Net KDV</th>
+                            <th class="text-end">Genel Tutar</th>
+                        }
+                        else
+                        {
+                            <th class="text-end">Borç</th>
+                            <th class="text-end">Alacak</th>
+                        }
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (Model.Rows.Count == 0)
+                    {
+                        <tr><td colspan="@colCount" class="text-center text-muted">Kayıt bulunamadı.</td></tr>
+                    }
+                    @foreach (var branch in branches)
+                    {
+                        <tr class="table-secondary"><td colspan="@colCount" class="fw-semibold">Şube: @branch.Key</td></tr>
+                        foreach (var r in branch)
+                        {
+                            <tr>
+                                <td class="text-nowrap">@r.Date.ToString("dd.MM.yyyy")</td>
+                                <td>@r.DocumentNo</td>
+                                <td>@r.AccountCode</td>
+                                <td>@r.AccountName</td>
+                                <td>@r.Description</td>
+                                @if (Model.IsInvoice)
+                                {
+                                    <td class="text-end">@Amt(r.NetAmount)</td>
+                                    <td class="text-end">@Amt(r.VatAmount)</td>
+                                    <td class="text-end">@Amt(r.TotalAmount)</td>
+                                }
+                                else
+                                {
+                                    <td class="text-end">@Amt(r.Debit)</td>
+                                    <td class="text-end">@Amt(r.Credit)</td>
+                                }
+                            </tr>
+                        }
+                        <tr class="fw-semibold table-light">
+                            <td colspan="5">@branch.Key ŞUBESİ TOPLAMI (@branch.Count() kayıt)</td>
+                            @if (Model.IsInvoice)
+                            {
+                                <td class="text-end">@Amt(branch.Sum(x => x.NetAmount))</td>
+                                <td class="text-end">@Amt(branch.Sum(x => x.VatAmount))</td>
+                                <td class="text-end">@Amt(branch.Sum(x => x.TotalAmount))</td>
+                            }
+                            else
+                            {
+                                <td class="text-end">@Amt(branch.Sum(x => x.Debit))</td>
+                                <td class="text-end">@Amt(branch.Sum(x => x.Credit))</td>
+                            }
+                        </tr>
+                    }
+                </tbody>
+                @if (Model.Rows.Count > 0)
+                {
+                    <tfoot class="fw-bold">
+                        <tr>
+                            <td colspan="5">GENEL TOPLAM</td>
+                            @if (Model.IsInvoice)
+                            {
+                                <td class="text-end">@Amt(Model.Rows.Sum(x => x.NetAmount))</td>
+                                <td class="text-end">@Amt(Model.Rows.Sum(x => x.VatAmount))</td>
+                                <td class="text-end">@Amt(Model.Rows.Sum(x => x.TotalAmount))</td>
+                            }
+                            else
+                            {
+                                <td class="text-end">@Amt(Model.Rows.Sum(x => x.Debit))</td>
+                                <td class="text-end">@Amt(Model.Rows.Sum(x => x.Credit))</td>
+                            }
+                        </tr>
+                    </tfoot>
+                }
+            </table>
+        </div>
+    </div>
+</div>

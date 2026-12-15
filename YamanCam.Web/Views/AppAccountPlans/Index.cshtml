@@ -1,6 +1,9 @@
 @model YamanCam.Web.Models.AppAccountPlanListViewModel
+@inject YamanCam.Web.Services.IAppSettingService AppSettingService
 @{
     ViewData["Title"] = "Hesap Planı";
+    var kusurat = await AppSettingService.GetKusuratMapAsync();
+    var bakiyeFormat = YamanCam.Web.Services.NumberFormatHelper.Format(YamanCam.Web.Services.NumberFormatHelper.Get(kusurat, "Hesap Planı Bakiye", 2));
 }
 
 <div class="card border-0 shadow-sm">
@@ -83,11 +86,11 @@
                                         }
                                         else if (item.Balance > 0)
                                         {
-                                            @($"{item.Balance.ToString("N2")} B")
+                                            @($"{item.Balance.ToString(bakiyeFormat)} B")
                                         }
                                         else
                                         {
-                                            @($"{Math.Abs(item.Balance).ToString("N2")} A")
+                                            @($"{Math.Abs(item.Balance).ToString(bakiyeFormat)} A")
                                         }
                                     </td>
                                     <td class="text-end text-nowrap">

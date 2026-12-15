@@ -80,51 +80,6 @@ public static class ProductionReportCalculator
         };
     }
 
-    /// <summary>
-    /// Mamul bazında hammadde maliyetini toplar ve toplam gideri dağıtım anahtarına göre
-    /// paylaştırır. Kuruş farkı son (en büyük paylı) mamule eklenir, böylece dağıtılan
-    /// toplam gidere eşit olur.
-    /// </summary>
-    public static List<AppProductionCostRowViewModel> BuildCost(
-        IEnumerable<AppProductionReportLine> lines,
-        decimal totalExpense,
-        string distributionKey)
-    {
-        var rows = lines
-            .GroupBy(x => x.ProductStockId)
-            .Select(g => new AppProductionCostRowViewModel
-            {
-                ProductStockId = g.Key,
-                RawMaterialQuantity = g.Sum(x => x.RawMaterialQuantity),
-                RawMaterialCost = g.Sum(x => x.RawMaterialNetAmount),
-                ProducedQuantity = g.Sum(x => x.ProductQuantity)
-            })
-            .ToList();
-
-        decimal KeyOf(AppProductionCostRowViewModel row) =>
-            distributionKey == AppProductionCostKeys.ProducedQuantity ? row.ProducedQuantity : row.RawMaterialCost;
-
-        var keyTotal = rows.Sum(KeyOf);
-        if (keyTotal == 0)
-        {
-            return rows;
-        }
-
-        foreach (var row in rows)
-        {
-            row.SharePercent = KeyOf(row) / keyTotal * 100m;
-            row.DistributedExpense = Math.Round(totalExpense * KeyOf(row) / keyTotal, 2, MidpointRounding.AwayFromZero);
-        }
-
-        var diff = totalExpense - rows.Sum(x => x.DistributedExpense);
-        if (diff != 0)
-        {
-            rows.OrderByDescending(KeyOf).First().DistributedExpense += diff;
-        }
-
-        return rows;
-    }
-
     public static List<string> ParseCodes(string? codes) =>
         (codes ?? string.Empty)
             .Split(new[] { ',', ';', ' ' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)

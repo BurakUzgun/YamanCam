@@ -15,6 +15,9 @@ public class AppStockMovementReportViewModel
     public int? StockId { get; set; }
     public string? TransactionType { get; set; }
 
+    /// <summary>Özet: hareketler listelenmez; şube + stok başına toplamlar (eski "... Özet" türleri).</summary>
+    public bool Summary { get; set; }
+
     public List<SelectListItem> WorkPlaceOptions { get; set; } = new();
     public List<SelectListItem> StockGroupOptions { get; set; } = new();
     public List<SelectListItem> StockOptions { get; set; } = new();

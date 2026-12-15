@@ -58,6 +58,7 @@
                             <th class="text-end ilg-amount">Toplam (Döviz)</th>
                             <th class="text-end ilg-amount">Toplam (TL)</th>
                             <th class="pi-col-desc ilg-desc">Açıklama</th>
+                            <th class="ilg-special">Özel Kod</th>
                             <th class="ilg-actions"></th>
                         </tr>
                         <tr class="table-light">
@@ -72,6 +73,7 @@
                             <th></th>
                             <th></th>
                             <th><input type="text" class="form-control form-control-sm column-filter" data-col="10" placeholder="Ara..." /></th>
+                            <th><input type="text" class="form-control form-control-sm column-filter" data-col="11" placeholder="Ara..." /></th>
                             <th></th>
                         </tr>
                     </thead>
@@ -79,7 +81,7 @@
                         @if (Model.Items.Count == 0)
                         {
                             <tr class="empty-data-row">
-                                <td colspan="12" class="text-center text-muted">Kayıt bulunamadı.</td>
+                                <td colspan="13" class="text-center text-muted">Kayıt bulunamadı.</td>
                             </tr>
                         }
                         else
@@ -98,6 +100,7 @@
                                     <td class="text-end">@item.TotalAmount.ToString(NumberFormatHelper.Format(Dec("Alış Faturaları Toplam (Döviz)")))</td>
                                     <td class="text-end">@item.TotalAmountTRY.ToString(NumberFormatHelper.Format(Dec("Alış Faturaları Toplam (TL)")))</td>
                                     <td class="pi-col-desc">@(item.Description ?? "-")</td>
+                                    <td>@(item.SpecialCode ?? "-")</td>
                                     <td class="text-end text-nowrap">
                                         @if (Model.ShowDeleted)
                                         {
@@ -126,7 +129,7 @@
                                 </tr>
                             }
                             <tr id="purchaseInvoiceNoFilterResults" class="d-none">
-                                <td colspan="12" class="text-center text-muted">Filtreye uygun kayıt bulunamadı.</td>
+                                <td colspan="13" class="text-center text-muted">Filtreye uygun kayıt bulunamadı.</td>
                             </tr>
                         }
                     </tbody>

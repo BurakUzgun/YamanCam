@@ -1,6 +1,9 @@
 @model YamanCam.Web.Models.AppVatDefinitionListViewModel
+@inject YamanCam.Web.Services.IAppSettingService AppSettingService
 @{
     ViewData["Title"] = "KDV Tanımları";
+    var kusurat = await AppSettingService.GetKusuratMapAsync();
+    var oranFormat = YamanCam.Web.Services.NumberFormatHelper.FormatTrimmed(YamanCam.Web.Services.NumberFormatHelper.Get(kusurat, "KDV Tanımları Oran", 2));
 }
 
 <div class="card border-0 shadow-sm">
@@ -78,7 +81,7 @@
                                 <tr class="data-row @(item.IsActive ? "" : "text-muted")">
                                     <td class="vat-col-code">@item.VatCode</td>
                                     <td class="vat-col-name">@item.VatName</td>
-                                    <td>@item.VatRate.ToString("0.##")</td>
+                                    <td>@item.VatRate.ToString(oranFormat)</td>
                                     <td>@(item.PurchaseAccountCode ?? "-")</td>
                                     <td>@(item.SalesAccountCode ?? "-")</td>
                                     <td>@(item.PurchaseReturnAccountCode ?? "-")</td>

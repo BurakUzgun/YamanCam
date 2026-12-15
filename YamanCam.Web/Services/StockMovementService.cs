@@ -433,6 +433,102 @@ public class StockMovementService : IStockMovementService
             }
         }
 
+        /* Stokları Birleştir: kaynak stoğun birleştirme günü sonundaki şube bakiyesi,
+           kayıtlı yürüyen ortalama maliyetle hedef stoğa aktarılır. */
+        var mergeLines = await _context.AppStockMergeLines
+            .AsNoTracking()
+            .Include(l => l.Merge).ThenInclude(m => m!.WorkPlace)
+            .Include(l => l.SourceStock)
+            .Include(l => l.TargetStock)
+            .Where(l => l.Merge != null && l.Merge.IsActive != false
+                && (stockId == null || l.SourceStockId == stockId || l.TargetStockId == stockId))
+            .ToListAsync();
+
+        foreach (var line in mergeLines)
+        {
+            var merge = line.Merge!;
+            var documentNo = $"BRL-{merge.RecId}";
+
+            if (stockId == null || line.SourceStockId == stockId)
+            {
+                movements.Add(new AppStockDetailLineViewModel
+                {
+                    StockId = line.SourceStockId,
+                    WorkPlaceId = merge.WorkPlaceId ?? 0,
+                    WorkPlaceName = merge.WorkPlace?.WorkPlaceName ?? "-",
+                    TransactionDate = merge.PeriodDate,
+                    DocumentNo = documentNo,
+                    TransactionType = AppStockMovementTypes.MergeOut,
+                    AccountName = line.TargetStock != null ? $"→ {line.TargetStock.StockName}" : null,
+                    Quantity = -line.Quantity,
+                    UnitPrice = line.UnitCost,
+                    NetAmount = -line.TotalAmount,
+                    CurrencyCode = "TRY",
+                    ExchangeRate = 1m,
+                    CurrencyUnitPrice = line.UnitCost,
+                    CurrencyNetAmount = -line.TotalAmount,
+                    SourceRecId = merge.RecId
+                });
+            }
+
+            if (stockId == null || line.TargetStockId == stockId)
+            {
+                movements.Add(new AppStockDetailLineViewModel
+                {
+                    StockId = line.TargetStockId,
+                    WorkPlaceId = merge.WorkPlaceId ?? 0,
+                    WorkPlaceName = merge.WorkPlace?.WorkPlaceName ?? "-",
+                    TransactionDate = merge.PeriodDate,
+                    DocumentNo = documentNo,
+                    TransactionType = AppStockMovementTypes.MergeIn,
+                    AccountName = line.SourceStock != null ? $"← {line.SourceStock.StockName}" : null,
+                    Quantity = line.Quantity,
+                    UnitPrice = line.UnitCost,
+                    NetAmount = line.TotalAmount,
+                    CurrencyCode = "TRY",
+                    ExchangeRate = 1m,
+                    CurrencyUnitPrice = line.UnitCost,
+                    CurrencyNetAmount = line.TotalAmount,
+                    SourceRecId = merge.RecId
+                });
+            }
+        }
+
+        /* Yönetim Gideri Dağıtımı: üretim satırının gider payı, mamül stoğuna üretim
+           tarihinde miktarı sıfır bir maliyet hareketi olarak eklenir (Nakliye Maliyeti
+           gibi). Üretim fişi silinmişse pay da hesaba katılmaz. */
+        var overheadLines = await _context.AppOverheadDistributionLines
+            .AsNoTracking()
+            .Include(l => l.Distribution).ThenInclude(d => d!.WorkPlace)
+            .Include(l => l.RawMaterialStock)
+            .Where(l => l.Distribution != null && l.Distribution.IsActive != false
+                && l.ProductionVoucher != null && l.ProductionVoucher.IsActive != false
+                && (stockId == null || l.ProductStockId == stockId))
+            .ToListAsync();
+
+        foreach (var line in overheadLines)
+        {
+            var distribution = line.Distribution!;
+            movements.Add(new AppStockDetailLineViewModel
+            {
+                StockId = line.ProductStockId,
+                WorkPlaceId = distribution.WorkPlaceId,
+                WorkPlaceName = distribution.WorkPlace?.WorkPlaceName ?? "-",
+                TransactionDate = line.ProductionDate,
+                DocumentNo = $"YGD-{distribution.RecId}",
+                TransactionType = AppStockMovementTypes.OverheadCost,
+                AccountName = line.RawMaterialStock != null ? $"← {line.RawMaterialStock.StockName}" : null,
+                Quantity = 0m,
+                UnitPrice = 0m,
+                NetAmount = line.Amount,
+                CurrencyCode = "TRY",
+                ExchangeRate = 1m,
+                CurrencyUnitPrice = 0m,
+                CurrencyNetAmount = line.Amount,
+                SourceRecId = distribution.RecId
+            });
+        }
+
         return movements;
     }
 
@@ -448,6 +544,32 @@ public class StockMovementService : IStockMovementService
     /// değiştirmeden net tutarını doğrudan maliyet havuzuna ekler; böylece bakiye adet
     /// aynı kalır, yürüyen ortalama birim maliyet artar.
     /// </summary>
+    public async Task<StockUnitCostInfo> GetUnitCostAsync(
+        int stockId,
+        int workPlaceId,
+        DateTime asOfDate,
+        Func<AppStockDetailLineViewModel, bool>? exclude = null)
+    {
+        var endExclusive = asOfDate.Date.AddDays(1);
+        var movements = (await BuildMovementsAsync(stockId))
+            .Where(x => x.StockId == stockId && x.WorkPlaceId == workPlaceId && x.TransactionDate < endExclusive)
+            .Where(x => exclude == null || !exclude(x));
+
+        var lines = OrderLines(movements);
+        if (lines.Count == 0)
+        {
+            return new StockUnitCostInfo(0m, 0m);
+        }
+
+        ComputeRunningTotals(lines);
+        var last = lines[^1];
+        var unitCost = last.RunningUnitCost != 0
+            ? last.RunningUnitCost
+            : lines.LastOrDefault(x => x.RunningUnitCost != 0)?.RunningUnitCost ?? 0m;
+
+        return new StockUnitCostInfo(last.BalanceQuantity, unitCost);
+    }
+
     /// <summary>
     /// Hareketleri Stok Detay ekranındaki sırayla dizer: tarih, aynı gün içinde önce
     /// girişler sonra çıkışlar (bkz. AppStockMovementTypes.GetSortOrder), sonra kaynak kayıt.

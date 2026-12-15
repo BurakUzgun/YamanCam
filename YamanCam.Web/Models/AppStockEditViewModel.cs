@@ -43,6 +43,9 @@ public class AppStockEditViewModel
     [Display(Name = "Birleştirme Kodu")]
     public int? MergeStockId { get; set; }
 
+    [Display(Name = "Ek Bilgi")]
+    public int? ExtraInfoId { get; set; }
+
     [Display(Name = "Aktif")]
     public bool IsActive { get; set; } = true;
 
@@ -50,6 +53,7 @@ public class AppStockEditViewModel
     public IReadOnlyList<SelectListItem> StockUnitOptions { get; set; } = Array.Empty<SelectListItem>();
     public IReadOnlyList<SelectListItem> VatOptions { get; set; } = Array.Empty<SelectListItem>();
     public IReadOnlyList<SelectListItem> MergeStockOptions { get; set; } = Array.Empty<SelectListItem>();
+    public IReadOnlyList<SelectListItem> ExtraInfoOptions { get; set; } = Array.Empty<SelectListItem>();
 }
 
 public class AppStockListItemViewModel
@@ -64,6 +68,7 @@ public class AppStockListItemViewModel
     public string? Barcode { get; set; }
     public string? StockType { get; set; }
     public decimal? ProductionWeight { get; set; }
+    public string? ExtraInfoName { get; set; }
     public bool IsActive { get; set; }
 }
 

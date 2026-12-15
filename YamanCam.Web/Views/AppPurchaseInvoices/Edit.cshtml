@@ -12,6 +12,10 @@
         Model.WithholdingDefinitionOptions.Select(o => new { value = o.Value, text = o.Text }));
     var withholdingRates = ViewData["WithholdingDefinitionRates"] as Dictionary<string, decimal> ?? new Dictionary<string, decimal>();
     var withholdingRatesJson = System.Text.Json.JsonSerializer.Serialize(withholdingRates);
+    var stockUnitOptionsJson = System.Text.Json.JsonSerializer.Serialize(
+        Model.StockUnitOptions.Select(o => new { value = o.Value, text = o.Text }));
+    var stockUnits = ViewData["StockUnits"] as Dictionary<string, string> ?? new Dictionary<string, string>();
+    var stockUnitsJson = System.Text.Json.JsonSerializer.Serialize(stockUnits);
 
     var kusurat = ViewData["Kusurat"] as IReadOnlyDictionary<string, int>;
     int Dec(string key) => NumberFormatHelper.Get(kusurat, key);
@@ -27,6 +31,9 @@
     var totalDec = Dec("Yeni Alış Faturası Toplam (Döviz)");
     var malBedeliDec = Dec("Yeni Alış Faturası Mal Bedeli");
     var genelToplamDec = Dec("Yeni Alış Faturası Genel Toplam");
+    var discountRateDec = Dec("Yeni Alış Faturası İndirim %");
+    var discountDec = Dec("Yeni Alış Faturası İndirim Tutar");
+    var grossDec = Dec("Yeni Alış Faturası Brüt Toplam");
 }
 
 <div class="card border-0 shadow-sm">
@@ -96,10 +103,15 @@
                     </select>
                     <span asp-validation-for="WorkPlaceId" class="text-danger"></span>
                 </div>
-                <div class="col-md-8">
+                <div class="col-md-6">
                     <label asp-for="Description" class="form-label"></label>
                     <input asp-for="Description" class="form-control" />
                     <span asp-validation-for="Description" class="text-danger"></span>
+                </div>
+                <div class="col-md-2">
+                    <label asp-for="SpecialCode" class="form-label"></label>
+                    <input asp-for="SpecialCode" class="form-control" maxlength="50" />
+                    <span asp-validation-for="SpecialCode" class="text-danger"></span>
                 </div>
             </div>
 
@@ -111,10 +123,13 @@
                             <th style="min-width:240px;">Malzeme</th>
                             <th style="min-width:160px;">Açıklama</th>
                             <th style="width:110px;" class="text-end">Miktar</th>
+                            <th style="min-width:130px;">Birim</th>
                             <th style="width:120px;" class="text-end">Birim Fiyat</th>
+                            <th style="width:90px;" class="text-end">İnd. %</th>
                             <th style="width:90px;" class="text-end">KDV %</th>
                             <th style="min-width:200px;">Tevkifat</th>
                             <th style="width:90px;" class="text-end">Tev. %</th>
+                            <th style="width:110px;" class="text-end">İndirim</th>
                             <th style="width:120px;" class="text-end">Net (Döviz)</th>
                             <th style="width:110px;" class="text-end">KDV (Döviz)</th>
                             <th style="width:110px;" class="text-end">Tevkifat</th>
@@ -139,7 +154,17 @@
                                 </td>
                                 <td><input type="text" name="Lines[@i].Description" class="form-control form-control-sm" value="@Model.Lines[i].Description" /></td>
                                 <td><input type="number" step="any" min="0" name="Lines[@i].Quantity" class="form-control form-control-sm text-end line-qty" value="@Model.Lines[i].Quantity.ToString("F" + qtyDec, CultureInfo.InvariantCulture)" /></td>
+                                <td>
+                                    <select name="Lines[@i].StockUnitId" class="form-select form-select-sm line-unit">
+                                        <option value="">Seçiniz</option>
+                                        @foreach (var opt in Model.StockUnitOptions)
+                                        {
+                                            <option value="@opt.Value" selected="@(opt.Value == Model.Lines[i].StockUnitId?.ToString(CultureInfo.InvariantCulture) ? "selected" : null)">@opt.Text</option>
+                                        }
+                                    </select>
+                                </td>
                                 <td><input type="number" step="any" min="0" name="Lines[@i].UnitPrice" class="form-control form-control-sm text-end line-price" value="@Model.Lines[i].UnitPrice.ToString("F" + priceDec, CultureInfo.InvariantCulture)" /></td>
+                                <td><input type="number" step="any" min="0" max="100" name="Lines[@i].DiscountRate" class="form-control form-control-sm text-end line-discount-rate" value="@Model.Lines[i].DiscountRate.ToString("F" + discountRateDec, CultureInfo.InvariantCulture)" /></td>
                                 <td><input type="number" step="any" min="0" name="Lines[@i].VatRate" class="form-control form-control-sm text-end line-vatrate" value="@Model.Lines[i].VatRate.ToString("F" + vatRateDec, CultureInfo.InvariantCulture)" /></td>
                                 <td>
                                     <select name="Lines[@i].WithholdingDefinitionId" class="form-select form-select-sm line-withholding-select">
@@ -151,6 +176,7 @@
                                     </select>
                                 </td>
                                 <td><input type="number" step="any" min="0" max="100" name="Lines[@i].WithholdingRate" class="form-control form-control-sm text-end line-withholding-rate" value="@Model.Lines[i].WithholdingRate.ToString("F" + withholdingRateDec, CultureInfo.InvariantCulture)" /></td>
+                                <td class="text-end line-discount">0,00</td>
                                 <td class="text-end line-net">0,00</td>
                                 <td class="text-end line-vat">0,00</td>
                                 <td class="text-end line-withholding-amount">0,00</td>
@@ -171,6 +197,8 @@
                 <div class="col-md-6">
                     <div class="border rounded p-3">
                         <div class="text-muted small mb-2">Döviz (<span id="currencyLabel">TRY</span>)</div>
+                        <div class="d-flex justify-content-between"><span>Brüt Tutar</span><span id="totalBrut">0,00</span></div>
+                        <div class="d-flex justify-content-between"><span>İndirim</span><span id="totalDiscount">0,00</span></div>
                         <div class="d-flex justify-content-between"><span>Mal Bedeli</span><span id="totalNet">0,00</span></div>
                         <div class="d-flex justify-content-between"><span>KDV</span><span id="totalVat">0,00</span></div>
                         <div class="d-flex justify-content-between"><span>Tevkifat</span><span id="totalWithholding">0,00</span></div>
@@ -181,6 +209,8 @@
                 <div class="col-md-6">
                     <div class="border rounded p-3">
                         <div class="text-muted small mb-2">TL Karşılığı</div>
+                        <div class="d-flex justify-content-between"><span>Brüt Tutar</span><span id="totalBrutTry">0,00</span></div>
+                        <div class="d-flex justify-content-between"><span>İndirim</span><span id="totalDiscountTry">0,00</span></div>
                         <div class="d-flex justify-content-between"><span>Mal Bedeli</span><span id="totalNetTry">0,00</span></div>
                         <div class="d-flex justify-content-between"><span>KDV</span><span id="totalVatTry">0,00</span></div>
                         <div class="d-flex justify-content-between"><span>Tevkifat</span><span id="totalWithholdingTry">0,00</span></div>
@@ -193,6 +223,10 @@
             <div class="d-flex flex-wrap gap-2 mt-4">
                 <button type="submit" class="btn btn-primary">Kaydet</button>
                 <a asp-action="Index" class="btn btn-outline-secondary">Vazgeç</a>
+                @if (Model.RecId > 0)
+                {
+                    <a asp-controller="AppDocumentPrints" asp-action="Index" asp-route-type="alis" asp-route-id="@Model.RecId" target="_blank" class="btn btn-outline-dark">Yazdır</a>
+                }
             </div>
         </form>
 
@@ -223,6 +257,16 @@
             var stockVatRates = @Html.Raw(stockVatRatesJson);
             var withholdingOptions = @Html.Raw(withholdingDefinitionOptionsJson);
             var withholdingRates = @Html.Raw(withholdingRatesJson);
+            var stockUnitOptions = @Html.Raw(stockUnitOptionsJson);
+            var stockUnits = @Html.Raw(stockUnitsJson);
+
+            function buildStockUnitOptionsHtml() {
+                var html = '<option value="">Seçiniz</option>';
+                stockUnitOptions.forEach(function (opt) {
+                    html += '<option value="' + opt.value + '">' + opt.text + '</option>';
+                });
+                return html;
+            }
 
             var kusuratDecimals = {
                 net: @netDec,
@@ -233,8 +277,12 @@
                 malBedeli: @malBedeliDec,
                 genelToplam: @genelToplamDec,
                 qty: @qtyDec,
-                price: @priceDec
+                price: @priceDec,
+                discountRate: @discountRateDec,
+                discount: @discountDec,
+                gross: @grossDec
             };
+            var discountRateStep = 'any';
             var qtyStep = 'any';
             var priceStep = 'any';
             var vatRateStep = 'any';
@@ -276,7 +324,9 @@
                 return value.toFixed(d);
             }
 
-            function setRowAmounts(row, net, vat, withholding, netVat, total) {
+            function setRowAmounts(row, discount, net, vat, withholding, netVat, total) {
+                row.dataset.discount = discount;
+                row.querySelector('.line-discount').textContent = formatAmount(discount, kusuratDecimals.discount);
                 row.dataset.net = net;
                 row.dataset.vat = vat;
                 row.dataset.withholding = withholding;
@@ -293,14 +343,18 @@
                 var price = parseFloat(row.querySelector('.line-price').value) || 0;
                 var vatRate = parseFloat(row.querySelector('.line-vatrate').value) || 0;
                 var withholdingRate = parseFloat(row.querySelector('.line-withholding-rate').value) || 0;
+                var discountRate = parseFloat(row.querySelector('.line-discount-rate').value) || 0;
 
-                var net = qty * price;
+                /* İndirim birim fiyata uygulanır; KDV indirimli net tutar üzerinden hesaplanır. */
+                var gross = qty * price;
+                var discount = gross * discountRate / 100;
+                var net = gross - discount;
                 var vat = net * vatRate / 100;
                 var withholding = vat * withholdingRate / 100;
                 var netVat = vat - withholding;
                 var total = net + netVat;
 
-                setRowAmounts(row, net, vat, withholding, netVat, total);
+                setRowAmounts(row, discount, net, vat, withholding, netVat, total);
                 row.querySelector('.line-total').value = roundValue(total, kusuratDecimals.total);
 
                 return { net: net, vat: vat, withholding: withholding, netVat: netVat, total: total };
@@ -311,6 +365,7 @@
                 var vatRate = parseFloat(row.querySelector('.line-vatrate').value) || 0;
                 var withholdingRate = parseFloat(row.querySelector('.line-withholding-rate').value) || 0;
                 var qty = parseFloat(row.querySelector('.line-qty').value) || 0;
+                var discountRate = parseFloat(row.querySelector('.line-discount-rate').value) || 0;
 
                 var factor = 1 + (vatRate / 100) * (1 - withholdingRate / 100);
                 var net = factor ? total / factor : total;
@@ -318,17 +373,22 @@
                 var withholding = vat * withholdingRate / 100;
                 var netVat = vat - withholding;
 
+                var gross = discountRate < 100 ? net / (1 - discountRate / 100) : net;
+                var discount = gross - net;
+
                 if (qty) {
-                    row.querySelector('.line-price').value = roundValue(net / qty, kusuratDecimals.price);
+                    row.querySelector('.line-price').value = roundValue(gross / qty, kusuratDecimals.price);
                 }
 
-                setRowAmounts(row, net, vat, withholding, netVat, total);
+                setRowAmounts(row, discount, net, vat, withholding, netVat, total);
             }
 
             function updateSummary() {
+                var totalDiscount = 0;
                 var totalNet = 0, totalVat = 0, totalWithholding = 0, totalNetVat = 0, totalGross = 0;
 
                 linesBody.querySelectorAll('tr.line-row').forEach(function (row) {
+                    totalDiscount += parseFloat(row.dataset.discount) || 0;
                     totalNet += parseFloat(row.dataset.net) || 0;
                     totalVat += parseFloat(row.dataset.vat) || 0;
                     totalWithholding += parseFloat(row.dataset.withholding) || 0;
@@ -338,12 +398,16 @@
 
                 var rate = parseFloat(exchangeRateInput.value) || 0;
 
+                document.getElementById('totalBrut').textContent = formatAmount(totalNet + totalDiscount, kusuratDecimals.gross);
+                document.getElementById('totalDiscount').textContent = formatAmount(totalDiscount, kusuratDecimals.discount);
                 document.getElementById('totalNet').textContent = formatAmount(totalNet, kusuratDecimals.malBedeli);
                 document.getElementById('totalVat').textContent = formatAmount(totalVat, kusuratDecimals.vat);
                 document.getElementById('totalWithholding').textContent = formatAmount(totalWithholding, kusuratDecimals.withholding);
                 document.getElementById('totalNetVat').textContent = formatAmount(totalNetVat, kusuratDecimals.netVat);
                 document.getElementById('totalGross').textContent = formatAmount(totalGross, kusuratDecimals.genelToplam);
 
+                document.getElementById('totalBrutTry').textContent = formatAmount((totalNet + totalDiscount) * rate, kusuratDecimals.gross);
+                document.getElementById('totalDiscountTry').textContent = formatAmount(totalDiscount * rate, kusuratDecimals.discount);
                 document.getElementById('totalNetTry').textContent = formatAmount(totalNet * rate, kusuratDecimals.malBedeli);
                 document.getElementById('totalVatTry').textContent = formatAmount(totalVat * rate, kusuratDecimals.vat);
                 document.getElementById('totalWithholdingTry').textContent = formatAmount(totalWithholding * rate, kusuratDecimals.withholding);
@@ -357,7 +421,7 @@
             }
 
             function bindRowEvents(row) {
-                row.querySelectorAll('.line-qty, .line-price, .line-vatrate, .line-withholding-rate').forEach(function (el) {
+                row.querySelectorAll('.line-qty, .line-price, .line-discount-rate, .line-vatrate, .line-withholding-rate').forEach(function (el) {
                     el.addEventListener('input', function () {
                         recalcRow(row);
                         updateSummary();
@@ -370,6 +434,8 @@
                 });
 
                 row.querySelector('.line-stock').addEventListener('change', function () {
+                    var unitId = stockUnits[this.value];
+                    row.querySelector('.line-unit').value = unitId !== undefined ? unitId : '';
                     var rate = stockVatRates[this.value];
                     if (rate !== undefined) {
                         row.querySelector('.line-vatrate').value = rate;
@@ -402,10 +468,13 @@
                     '<select name="Lines[' + idx + '].StockId" class="form-select form-select-sm line-stock searchable-select">' + buildStockOptionsHtml() + '</select></td>' +
                     '<td><input type="text" name="Lines[' + idx + '].Description" class="form-control form-control-sm" /></td>' +
                     '<td><input type="number" step="' + qtyStep + '" min="0" name="Lines[' + idx + '].Quantity" class="form-control form-control-sm text-end line-qty" value="0" /></td>' +
+                    '<td><select name="Lines[' + idx + '].StockUnitId" class="form-select form-select-sm line-unit">' + buildStockUnitOptionsHtml() + '</select></td>' +
                     '<td><input type="number" step="' + priceStep + '" min="0" name="Lines[' + idx + '].UnitPrice" class="form-control form-control-sm text-end line-price" value="0" /></td>' +
+                    '<td><input type="number" step="' + discountRateStep + '" min="0" max="100" name="Lines[' + idx + '].DiscountRate" class="form-control form-control-sm text-end line-discount-rate" value="0" /></td>' +
                     '<td><input type="number" step="' + vatRateStep + '" min="0" name="Lines[' + idx + '].VatRate" class="form-control form-control-sm text-end line-vatrate" value="0" /></td>' +
                     '<td><select name="Lines[' + idx + '].WithholdingDefinitionId" class="form-select form-select-sm line-withholding-select">' + buildWithholdingOptionsHtml() + '</select></td>' +
                     '<td><input type="number" step="' + withholdingRateStep + '" min="0" max="100" name="Lines[' + idx + '].WithholdingRate" class="form-control form-control-sm text-end line-withholding-rate" value="0" /></td>' +
+                    '<td class="text-end line-discount">0,00</td>' +
                     '<td class="text-end line-net">0,00</td>' +
                     '<td class="text-end line-vat">0,00</td>' +
                     '<td class="text-end line-withholding-amount">0,00</td>' +

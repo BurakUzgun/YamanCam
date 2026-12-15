@@ -1,0 +1,237 @@
+@model YamanCam.Web.Models.AppOverheadDistributionEditViewModel
+@using YamanCam.Web.Services
+@{
+    var isNew = Model.RecId == 0;
+    ViewData["Title"] = isNew ? "Yeni Yönetim Gideri Dağıtımı" : "Yönetim Gideri Dağıtımı";
+
+    var kusurat = ViewData["Kusurat"] as IReadOnlyDictionary<string, int>;
+    int Dec(string key, int defaultValue) => NumberFormatHelper.Get(kusurat, key, defaultValue);
+    var qtyFormat = NumberFormatHelper.Format(Dec("Yönetim Gideri Dağıtımı Miktar", 4));
+    var weightFormat = NumberFormatHelper.Format(Dec("Yönetim Gideri Dağıtımı KG", 4));
+    var unitExpenseFormat = NumberFormatHelper.Format(Dec("Yönetim Gideri Dağıtımı KG Başına Gider", 4));
+    var amountFormat = NumberFormatHelper.Format(Dec("Yönetim Gideri Dağıtımı Tutar", 2));
+    var showLines = Model.HasPreview || !isNew || Model.Lines.Count > 0 || Model.Expenses.Count > 0;
+}
+
+<div class="card border-0 shadow-sm mb-3">
+    <div class="card-body">
+        <form asp-action="@(isNew ? "Create" : "Edit")" method="post" id="overheadForm">
+            @Html.AntiForgeryToken()
+            <input asp-for="RecId" type="hidden" />
+
+            <div class="d-flex justify-content-between align-items-start mb-2">
+                <div>
+                    <h1 class="h4 mb-1">@ViewData["Title"]@(isNew ? "" : $" #YGD-{Model.RecId}")</h1>
+                    <p class="text-muted small mb-0">
+                        Seçilen şubenin tarih aralığındaki gider hesabı <strong>borç</strong> toplamı (varsayılan 730),
+                        aynı aralıktaki üretim fişi satırlarına <strong>KG payına</strong> göre dağıtılır
+                        (KG = hammadde miktarı × hammaddenin Üretim Ağırlığı; ağırlık yoksa 1).
+                        Her pay, mamül stoğuna üretim tarihinde miktarsız "Yönetim Gideri Payı" maliyet hareketi olarak eklenir.
+                    </p>
+                </div>
+                @if (!isNew && !Model.IsActive)
+                {
+                    <span class="badge text-bg-danger">Silinmiş</span>
+                }
+            </div>
+
+            @if (TempData["SuccessMessage"] is string successMessage)
+            {
+                <div class="alert alert-success">@successMessage</div>
+            }
+            @if (TempData["ErrorMessage"] is string errorMessage)
+            {
+                <div class="alert alert-danger">@errorMessage</div>
+            }
+
+            <div asp-validation-summary="All" class="text-danger mb-3"></div>
+
+            <div class="row g-3">
+                <div class="col-md-3">
+                    <label asp-for="WorkPlaceId" class="form-label"></label>
+                    <select asp-for="WorkPlaceId" asp-items="Model.WorkPlaceOptions" class="form-select overhead-input">
+                        <option value="">Seçiniz...</option>
+                    </select>
+                    <span asp-validation-for="WorkPlaceId" class="text-danger"></span>
+                </div>
+                <div class="col-md-2">
+                    <label asp-for="StartDate" class="form-label"></label>
+                    <input asp-for="StartDate" type="date" class="form-control overhead-input" asp-format="{0:yyyy-MM-dd}" />
+                    <span asp-validation-for="StartDate" class="text-danger"></span>
+                </div>
+                <div class="col-md-2">
+                    <label asp-for="EndDate" class="form-label"></label>
+                    <input asp-for="EndDate" type="date" class="form-control overhead-input" asp-format="{0:yyyy-MM-dd}" />
+                    <span asp-validation-for="EndDate" class="text-danger"></span>
+                </div>
+                <div class="col-md-2">
+                    <label asp-for="AccountCodes" class="form-label"></label>
+                    <input asp-for="AccountCodes" class="form-control overhead-input" placeholder="730" />
+                    <div class="form-text">Virgülle ayırın (ör. 730,770).</div>
+                    <span asp-validation-for="AccountCodes" class="text-danger"></span>
+                </div>
+                <div class="col-md-3">
+                    <label asp-for="Description" class="form-label"></label>
+                    <input asp-for="Description" class="form-control" />
+                    <span asp-validation-for="Description" class="text-danger"></span>
+                </div>
+                @if (!isNew && Model.ProcessDate.HasValue)
+                {
+                    <div class="col-md-3">
+                        <label class="form-label">İşlem Tarihi</label>
+                        <input class="form-control" value="@Model.ProcessDate.Value.ToString("dd.MM.yyyy HH:mm")" readonly />
+                    </div>
+                }
+            </div>
+
+            <div class="d-flex flex-wrap gap-2 mt-4">
+                @if (isNew)
+                {
+                    <button type="submit" name="command" value="preview" class="btn btn-outline-primary">Önizle</button>
+                    @if (Model.HasPreview)
+                    {
+                        <button type="submit" name="command" value="save" class="btn btn-primary" id="overheadSave"
+                                onclick="return confirm('@Model.TotalExpense.ToString(amountFormat) TL gider, listelenen @Model.Lines.Count üretim satırının mamüllerine maliyet olarak eklenecek. Devam edilsin mi?');">
+                            Dağıt ve Kaydet
+                        </button>
+                    }
+                }
+                else if (Model.IsActive)
+                {
+                    <button type="submit" class="btn btn-primary"
+                            onclick="return confirm('Gider ve üretim satırları güncel kayıtlara göre yeniden hesaplanıp dağıtım güncellenecek. Devam edilsin mi?');">
+                        Yeniden Hesapla
+                    </button>
+                }
+                <a asp-action="Index" class="btn btn-outline-secondary">Listeye Dön</a>
+            </div>
+        </form>
+
+        @if (!isNew && Model.IsActive)
+        {
+            <form asp-action="Delete" asp-route-id="@Model.RecId" method="post" class="mt-3 pt-3 border-top">
+                @Html.AntiForgeryToken()
+                <button type="submit"
+                        class="btn btn-outline-danger"
+                        onclick="return confirm('Dağıtım silinecek ve gider payları mamül maliyetlerinden çıkarılacak. Emin misiniz?');">
+                    Kaydı Sil
+                </button>
+            </form>
+        }
+    </div>
+</div>
+
+@if (showLines)
+{
+    <div class="row g-3 mb-3">
+        <div class="col-lg-5">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-body">
+                    <h2 class="h6 mb-2">Giderler (şube borç toplamı)</h2>
+                    <div class="table-responsive">
+                        <table class="table table-sm align-middle mb-0">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Hesap</th>
+                                    <th class="text-end">Borç</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @if (Model.Expenses.Count == 0)
+                                {
+                                    <tr><td colspan="2" class="text-muted">@(isNew || Model.HasPreview ? "Gider bulunamadı." : "Hesap dökümü kayıtta saklanmaz; toplam aşağıdadır.")</td></tr>
+                                }
+                                @foreach (var expense in Model.Expenses)
+                                {
+                                    <tr>
+                                        <td><span class="text-muted">@expense.AccountCode</span> @expense.AccountName</td>
+                                        <td class="text-end">@expense.Amount.ToString(amountFormat)</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                    <dl class="row small mt-3 mb-0">
+                        <dt class="col-7">Dağıtılan Gider</dt>
+                        <dd class="col-5 text-end">@Model.TotalExpense.ToString(amountFormat)</dd>
+                        <dt class="col-7">Toplam KG</dt>
+                        <dd class="col-5 text-end">@Model.TotalWeight.ToString(weightFormat)</dd>
+                        <dt class="col-7">KG Başına Gider</dt>
+                        <dd class="col-5 text-end mb-0">@Model.UnitExpense.ToString(unitExpenseFormat)</dd>
+                    </dl>
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-7">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <h2 class="h6 mb-0">@(isNew ? "Gider Payları (Önizleme)" : "Gider Payları")</h2>
+                        <span class="text-muted small">@Model.Lines.Count üretim satırı</span>
+                    </div>
+                    <div class="table-responsive">
+                        <table class="table table-sm table-hover align-middle mb-0">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Üretim</th>
+                                    <th>Hammadde</th>
+                                    <th>Mamül</th>
+                                    <th class="text-end">Hammadde Miktar</th>
+                                    <th class="text-end">KG</th>
+                                    <th class="text-end">Gider Payı</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @if (Model.Lines.Count == 0)
+                                {
+                                    <tr><td colspan="6" class="text-center text-muted">Üretim satırı yok.</td></tr>
+                                }
+                                @foreach (var line in Model.Lines)
+                                {
+                                    <tr>
+                                        <td class="text-nowrap">@line.ProductionDate.ToString("dd.MM.yyyy")<br /><span class="text-muted small">@line.VoucherNo</span></td>
+                                        <td>@line.RawMaterialName</td>
+                                        <td>@line.ProductName</td>
+                                        <td class="text-end">@line.RawMaterialQuantity.ToString(qtyFormat)</td>
+                                        <td class="text-end">@line.TotalWeight.ToString(weightFormat)</td>
+                                        <td class="text-end">@line.Amount.ToString(amountFormat)</td>
+                                    </tr>
+                                }
+                            </tbody>
+                            @if (Model.Lines.Count > 0)
+                            {
+                                <tfoot class="table-light fw-semibold">
+                                    <tr>
+                                        <td colspan="4">Toplam</td>
+                                        <td class="text-end">@Model.TotalWeight.ToString(weightFormat)</td>
+                                        <td class="text-end">@Model.TotalAmount.ToString(amountFormat)</td>
+                                    </tr>
+                                </tfoot>
+                            }
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+    @if (isNew && Model.HasPreview)
+    {
+        <script>
+            /* Şube, tarih ya da hesap kodu değişirse önizleme geçersiz olur; yeniden önizleme istenir. */
+            (function () {
+                var save = document.getElementById('overheadSave');
+                if (!save) return;
+                document.querySelectorAll('#overheadForm .overhead-input').forEach(function (el) {
+                    el.addEventListener('change', function () {
+                        save.disabled = true;
+                        save.title = 'Şube/tarih/hesap değişti, önce Önizle';
+                    });
+                });
+            })();
+        </script>
+    }
+}

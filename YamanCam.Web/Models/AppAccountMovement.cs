@@ -14,6 +14,7 @@ public class AppAccountMovement
     public int SourceLineNo { get; set; }
     public string DocumentNo { get; set; } = string.Empty;
     public string? CompanyName { get; set; }
+    public int? WorkPlaceId { get; set; }
     public string? WorkPlaceName { get; set; }
     public string? Description { get; set; }
 

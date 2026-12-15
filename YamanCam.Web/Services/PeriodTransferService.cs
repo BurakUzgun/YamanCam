@@ -43,6 +43,7 @@ public class PeriodTransferService : IPeriodTransferService
         ("App_AccountPlan", "AccountCode"),
         ("App_StockGroup", null),
         ("App_StockUnit", null),
+        ("App_StockExtraInfo", "InfoName"),
         ("App_Stock", "StockCode"),
         ("App_ProductionDefinition", null)
     };
@@ -336,10 +337,15 @@ public class PeriodTransferService : IPeriodTransferService
 
             if (created)
             {
-                /* Şema betiği boş veritabanına varsayılan "Center" kullanıcısını ekler; kullanıcılar
+                /* Bootstrap boş veritabanına varsayılan "Center" kullanıcısını ekleyebilir; kullanıcılar
                    kaynaktan aynı RecId'lerle geleceği için silinir. */
                 await using var cmd = new SqlCommand("DELETE FROM dbo.App_User", target);
                 await cmd.ExecuteNonQueryAsync(cancellationToken);
+
+                /* Şema betiği varsayılan küsurat ayarlarını da ekler; şirketin kendi ayarları
+                   kaynaktan aynı RecId'lerle kopyalanacağı için varsayılanlar silinir. */
+                await using var settingCmd = new SqlCommand("DELETE FROM dbo.App_Setting", target);
+                await settingCmd.ExecuteNonQueryAsync(cancellationToken);
             }
 
             messages.AddRange(await CopyMasterTablesAsync(source, target, cancellationToken));

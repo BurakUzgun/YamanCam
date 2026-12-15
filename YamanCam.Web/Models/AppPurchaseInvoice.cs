@@ -25,6 +25,10 @@ public class AppPurchaseInvoice
     [StringLength(500)]
     public string? Description { get; set; }
 
+    /// <summary>Özel Kod (eski sistemde FATURA.OzelKod1): faturayı gruplamak/işaretlemek için serbest metin.</summary>
+    [StringLength(50)]
+    public string? SpecialCode { get; set; }
+
     [StringLength(3)]
     public string CurrencyCode { get; set; } = "TRY";
 
@@ -33,6 +37,14 @@ public class AppPurchaseInvoice
 
     [Column(TypeName = "decimal(28,10)")]
     public decimal NetAmount { get; set; }
+
+    /// <summary>Satır indirimlerinin toplamı (döviz). NetAmount + DiscountAmount = brüt tutar.</summary>
+    [Column(TypeName = "decimal(28,10)")]
+    public decimal DiscountAmount { get; set; }
+
+    /// <summary>Satır indirimlerinin toplamı (TL).</summary>
+    [Column(TypeName = "decimal(28,10)")]
+    public decimal DiscountAmountTRY { get; set; }
 
     [Column(TypeName = "decimal(28,10)")]
     public decimal VatAmount { get; set; }

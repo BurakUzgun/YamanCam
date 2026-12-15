@@ -1,4 +1,4 @@
-SET QUOTED_IDENTIFIER ON
+﻿SET QUOTED_IDENTIFIER ON
 GO
 
 /*
@@ -3747,5 +3747,532 @@ IF OBJECT_ID(N'dbo.App_SchemaVersion', N'U') IS NOT NULL
 BEGIN
     INSERT INTO [dbo].[App_SchemaVersion] ([VersionNo], [ScriptName], [Description], [AppliedUtc])
     VALUES (38, N'YamanCam.Core', N'Kur degerlemesi tablolari eklendi', SYSUTCDATETIME());
+END
+GO
+
+/* ------------------------------------------------------------------ */
+/* Surum 39 - App_StockMergeLine (Stoklari Birlestir satirlari)        */
+/* (kaynak stok bakiyesi + yuruyen ortalama maliyet hedef stoga        */
+/*  aktarilir; stok hareketlerinde Birlestirme Cikis/Giris uretir)     */
+/* ------------------------------------------------------------------ */
+IF OBJECT_ID(N'dbo.App_StockMergeLine', N'U') IS NULL
+BEGIN
+    CREATE TABLE [dbo].[App_StockMergeLine](
+        [RecId]         [int] IDENTITY(1,1) NOT NULL,
+        [MergeId]       [int] NOT NULL,
+        [LineNo]        [int] NOT NULL CONSTRAINT [DF_App_StockMergeLine_LineNo] DEFAULT (0),
+        [SourceStockId] [int] NOT NULL,
+        [TargetStockId] [int] NOT NULL,
+        [Quantity]      [decimal](28, 10) NOT NULL CONSTRAINT [DF_App_StockMergeLine_Quantity] DEFAULT (0),
+        [UnitCost]      [decimal](28, 10) NOT NULL CONSTRAINT [DF_App_StockMergeLine_UnitCost] DEFAULT (0),
+        [TotalAmount]   [decimal](28, 10) NOT NULL CONSTRAINT [DF_App_StockMergeLine_TotalAmount] DEFAULT (0),
+        [CreatedDate]   [datetime2](0) NULL CONSTRAINT [DF_App_StockMergeLine_CreatedDate] DEFAULT (SYSUTCDATETIME()),
+        CONSTRAINT [PK_App_StockMergeLine] PRIMARY KEY CLUSTERED ([RecId] ASC)
+    ) ON [PRIMARY];
+END
+GO
+
+IF OBJECT_ID(N'dbo.App_StockMergeLine', N'U') IS NOT NULL
+   AND OBJECT_ID(N'dbo.App_StockMerge', N'U') IS NOT NULL
+   AND NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name = N'FK_App_StockMergeLine_App_StockMerge')
+BEGIN
+    ALTER TABLE [dbo].[App_StockMergeLine] WITH CHECK
+    ADD CONSTRAINT [FK_App_StockMergeLine_App_StockMerge]
+    FOREIGN KEY([MergeId]) REFERENCES [dbo].[App_StockMerge]([RecId])
+    ON DELETE CASCADE;
+END
+GO
+
+IF OBJECT_ID(N'dbo.App_StockMergeLine', N'U') IS NOT NULL
+   AND OBJECT_ID(N'dbo.App_Stock', N'U') IS NOT NULL
+   AND NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name = N'FK_App_StockMergeLine_SourceStock')
+BEGIN
+    ALTER TABLE [dbo].[App_StockMergeLine] WITH CHECK
+    ADD CONSTRAINT [FK_App_StockMergeLine_SourceStock]
+    FOREIGN KEY([SourceStockId]) REFERENCES [dbo].[App_Stock]([RecId]);
+END
+GO
+
+IF OBJECT_ID(N'dbo.App_StockMergeLine', N'U') IS NOT NULL
+   AND OBJECT_ID(N'dbo.App_Stock', N'U') IS NOT NULL
+   AND NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name = N'FK_App_StockMergeLine_TargetStock')
+BEGIN
+    ALTER TABLE [dbo].[App_StockMergeLine] WITH CHECK
+    ADD CONSTRAINT [FK_App_StockMergeLine_TargetStock]
+    FOREIGN KEY([TargetStockId]) REFERENCES [dbo].[App_Stock]([RecId]);
+END
+GO
+
+IF OBJECT_ID(N'dbo.App_SchemaVersion', N'U') IS NOT NULL
+   AND NOT EXISTS (
+       SELECT 1 FROM [dbo].[App_SchemaVersion]
+       WHERE [ScriptName] = N'YamanCam.Core' AND [VersionNo] = 39
+   )
+BEGIN
+    INSERT INTO [dbo].[App_SchemaVersion] ([VersionNo], [ScriptName], [Description], [AppliedUtc])
+    VALUES (39, N'YamanCam.Core', N'App_StockMergeLine stoklari birlestir satirlari eklendi', SYSUTCDATETIME());
+END
+GO
+
+/* ------------------------------------------------------------------ */
+/* Surum 40 - App_StockExtraInfo (Stok Ek Bilgiler) +                  */
+/*            App_Stock.ExtraInfoId (stok kartinda Ek Bilgi)           */
+/* ------------------------------------------------------------------ */
+IF OBJECT_ID(N'dbo.App_StockExtraInfo', N'U') IS NULL
+BEGIN
+    CREATE TABLE [dbo].[App_StockExtraInfo](
+        [RecId]       [int] IDENTITY(1,1) NOT NULL,
+        [InfoName]    [nvarchar](50) NOT NULL,
+        [Description] [nvarchar](200) NULL,
+        [IsActive]    [bit] NULL CONSTRAINT [DF_App_StockExtraInfo_IsActive] DEFAULT (1),
+        [CreatedDate] [datetime2](0) NULL CONSTRAINT [DF_App_StockExtraInfo_CreatedDate] DEFAULT (SYSUTCDATETIME()),
+        CONSTRAINT [PK_App_StockExtraInfo] PRIMARY KEY CLUSTERED ([RecId] ASC)
+    ) ON [PRIMARY];
+END
+GO
+
+IF OBJECT_ID(N'dbo.App_Stock', N'U') IS NOT NULL AND COL_LENGTH('dbo.App_Stock', 'ExtraInfoId') IS NULL
+    ALTER TABLE [dbo].[App_Stock] ADD [ExtraInfoId] [int] NULL;
+GO
+
+IF OBJECT_ID(N'dbo.App_Stock', N'U') IS NOT NULL
+   AND OBJECT_ID(N'dbo.App_StockExtraInfo', N'U') IS NOT NULL
+   AND NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name = N'FK_App_Stock_App_StockExtraInfo')
+BEGIN
+    ALTER TABLE [dbo].[App_Stock] WITH CHECK
+    ADD CONSTRAINT [FK_App_Stock_App_StockExtraInfo]
+    FOREIGN KEY([ExtraInfoId]) REFERENCES [dbo].[App_StockExtraInfo]([RecId]);
+END
+GO
+
+IF OBJECT_ID(N'dbo.App_SchemaVersion', N'U') IS NOT NULL
+   AND NOT EXISTS (
+       SELECT 1 FROM [dbo].[App_SchemaVersion]
+       WHERE [ScriptName] = N'YamanCam.Core' AND [VersionNo] = 40
+   )
+BEGIN
+    INSERT INTO [dbo].[App_SchemaVersion] ([VersionNo], [ScriptName], [Description], [AppliedUtc])
+    VALUES (40, N'YamanCam.Core', N'App_StockExtraInfo (Stok Ek Bilgiler) ve App_Stock.ExtraInfoId eklendi', SYSUTCDATETIME());
+END
+GO
+
+/* ------------------------------------------------------------------ */
+/* Surum 41 - Fatura indirimi (iskonto)                                */
+/*   Satir: DiscountRate (%) + DiscountAmount; NetAmount indirim       */
+/*   dusulmus tutardir. Baslik: DiscountAmount / DiscountAmountTRY     */
+/*   (Alis + Alis Iade, Satis + Satis Iade ayni tablolari kullanir)    */
+/* ------------------------------------------------------------------ */
+IF OBJECT_ID(N'dbo.App_PurchaseInvoiceLine', N'U') IS NOT NULL AND COL_LENGTH('dbo.App_PurchaseInvoiceLine', 'DiscountRate') IS NULL
+    ALTER TABLE [dbo].[App_PurchaseInvoiceLine] ADD [DiscountRate] [decimal](13, 10) NOT NULL CONSTRAINT [DF_App_PurchaseInvoiceLine_DiscountRate] DEFAULT (0);
+GO
+IF OBJECT_ID(N'dbo.App_PurchaseInvoiceLine', N'U') IS NOT NULL AND COL_LENGTH('dbo.App_PurchaseInvoiceLine', 'DiscountAmount') IS NULL
+    ALTER TABLE [dbo].[App_PurchaseInvoiceLine] ADD [DiscountAmount] [decimal](28, 10) NOT NULL CONSTRAINT [DF_App_PurchaseInvoiceLine_DiscountAmount] DEFAULT (0);
+GO
+IF OBJECT_ID(N'dbo.App_SalesInvoiceLine', N'U') IS NOT NULL AND COL_LENGTH('dbo.App_SalesInvoiceLine', 'DiscountRate') IS NULL
+    ALTER TABLE [dbo].[App_SalesInvoiceLine] ADD [DiscountRate] [decimal](13, 10) NOT NULL CONSTRAINT [DF_App_SalesInvoiceLine_DiscountRate] DEFAULT (0);
+GO
+IF OBJECT_ID(N'dbo.App_SalesInvoiceLine', N'U') IS NOT NULL AND COL_LENGTH('dbo.App_SalesInvoiceLine', 'DiscountAmount') IS NULL
+    ALTER TABLE [dbo].[App_SalesInvoiceLine] ADD [DiscountAmount] [decimal](28, 10) NOT NULL CONSTRAINT [DF_App_SalesInvoiceLine_DiscountAmount] DEFAULT (0);
+GO
+IF OBJECT_ID(N'dbo.App_PurchaseInvoice', N'U') IS NOT NULL AND COL_LENGTH('dbo.App_PurchaseInvoice', 'DiscountAmount') IS NULL
+    ALTER TABLE [dbo].[App_PurchaseInvoice] ADD [DiscountAmount] [decimal](28, 10) NOT NULL CONSTRAINT [DF_App_PurchaseInvoice_DiscountAmount] DEFAULT (0);
+GO
+IF OBJECT_ID(N'dbo.App_PurchaseInvoice', N'U') IS NOT NULL AND COL_LENGTH('dbo.App_PurchaseInvoice', 'DiscountAmountTRY') IS NULL
+    ALTER TABLE [dbo].[App_PurchaseInvoice] ADD [DiscountAmountTRY] [decimal](28, 10) NOT NULL CONSTRAINT [DF_App_PurchaseInvoice_DiscountAmountTRY] DEFAULT (0);
+GO
+IF OBJECT_ID(N'dbo.App_SalesInvoice', N'U') IS NOT NULL AND COL_LENGTH('dbo.App_SalesInvoice', 'DiscountAmount') IS NULL
+    ALTER TABLE [dbo].[App_SalesInvoice] ADD [DiscountAmount] [decimal](28, 10) NOT NULL CONSTRAINT [DF_App_SalesInvoice_DiscountAmount] DEFAULT (0);
+GO
+IF OBJECT_ID(N'dbo.App_SalesInvoice', N'U') IS NOT NULL AND COL_LENGTH('dbo.App_SalesInvoice', 'DiscountAmountTRY') IS NULL
+    ALTER TABLE [dbo].[App_SalesInvoice] ADD [DiscountAmountTRY] [decimal](28, 10) NOT NULL CONSTRAINT [DF_App_SalesInvoice_DiscountAmountTRY] DEFAULT (0);
+GO
+
+IF OBJECT_ID(N'dbo.App_SchemaVersion', N'U') IS NOT NULL
+   AND NOT EXISTS (
+       SELECT 1 FROM [dbo].[App_SchemaVersion]
+       WHERE [ScriptName] = N'YamanCam.Core' AND [VersionNo] = 41
+   )
+BEGIN
+    INSERT INTO [dbo].[App_SchemaVersion] ([VersionNo], [ScriptName], [Description], [AppliedUtc])
+    VALUES (41, N'YamanCam.Core', N'Alis/Satis faturalarina satir indirimi (DiscountRate, DiscountAmount) ve baslik indirim toplami eklendi', SYSUTCDATETIME());
+END
+GO
+
+/* ------------------------------------------------------------------ */
+/* Surum 42 - Varsayilan Kusurat ayarlari (App_Setting, Grup=Kusurat)  */
+/*   Bu blok HER calistirmada calisir: listede olup tabloda olmayan    */
+/*   ayar eklenir, var olanin degerine DOKUNULMAZ. Yeni bir ekran/rapor */
+/*   kusurat anahtari okuyorsa varsayilani BU LISTEYE eklenmelidir.     */
+/*   (Onceden DatabaseBootstrapService yalnizca tablo bosken ekliyordu; */
+/*    sonradan eklenen anahtarlar mevcut veritabanlarina gelmiyordu.)   */
+/* ------------------------------------------------------------------ */
+IF OBJECT_ID(N'dbo.App_Setting', N'U') IS NOT NULL
+BEGIN
+    DECLARE @DefaultKusurat TABLE ([Explanation] nvarchar(200) NOT NULL, [Value] nvarchar(200) NOT NULL);
+    INSERT INTO @DefaultKusurat ([Explanation], [Value]) VALUES
+        (N'Alış Faturaları Kur', N'2'),
+        (N'Alış Faturaları Toplam (Döviz)', N'2'),
+        (N'Alış Faturaları Toplam (TL)', N'2'),
+        (N'Yeni Alış Faturası Miktar', N'2'),
+        (N'Yeni Alış Faturası Birim Fiyat', N'2'),
+        (N'Yeni Alış Faturası KDV %', N'2'),
+        (N'Yeni Alış Faturası Tevkifat', N'2'),
+        (N'Yeni Alış Faturası Tev. %', N'2'),
+        (N'Yeni Alış Faturası Net (Döviz)', N'2'),
+        (N'Yeni Alış Faturası KDV (Döviz)', N'2'),
+        (N'Yeni Alış Faturası Net KDV', N'2'),
+        (N'Yeni Alış Faturası Toplam (Döviz)', N'2'),
+        (N'Yeni Alış Faturası Mal Bedeli', N'2'),
+        (N'Yeni Alış Faturası Genel Toplam', N'2'),
+        (N'Satış Faturaları Kur', N'2'),
+        (N'Satış Faturaları Toplam (Döviz)', N'2'),
+        (N'Satış Faturaları Toplam (TL)', N'2'),
+        (N'Yeni Satış Faturası Miktar', N'2'),
+        (N'Yeni Satış Faturası Birim Fiyat', N'2'),
+        (N'Yeni Satış Faturası KDV %', N'2'),
+        (N'Yeni Satış Faturası Tevkifat', N'2'),
+        (N'Yeni Satış Faturası Tev. %', N'2'),
+        (N'Yeni Satış Faturası Net (Döviz)', N'2'),
+        (N'Yeni Satış Faturası KDV (Döviz)', N'2'),
+        (N'Yeni Satış Faturası Net KDV', N'2'),
+        (N'Yeni Satış Faturası Toplam (Döviz)', N'2'),
+        (N'Yeni Satış Faturası Mal Bedeli', N'2'),
+        (N'Yeni Satış Faturası Genel Toplam', N'2'),
+        (N'Yeni Gümrük Nakliye Faturası Matrah', N'2'),
+        (N'Yeni Gümrük Nakliye Faturası KDV Tutar', N'2'),
+        (N'Yeni Gümrük Nakliye Faturası Tevkifat', N'2'),
+        (N'Yeni Gümrük Nakliye Faturası Genel Tutar', N'2'),
+        (N'Yeni Gümrük Nakliye Faturası Döviz Tutar', N'2'),
+        (N'Yeni Gümrük Nakliye Faturası Tutar', N'2'),
+        (N'Yeni Gümrük Nakliye Faturası Kdv İnd. Oran', N'2'),
+        (N'Yeni Gümrük Nakliye Faturası Kdv Oran Tevkifat', N'2'),
+        (N'Yeni Gümrük Nakliye Faturası Tev Oran', N'2'),
+        (N'Yeni Gümrük Nakliye Faturası KDV İndirim', N'2'),
+        (N'Yeni Gümrük Nakliye Faturası Net KDV', N'2'),
+        (N'Yeni Gümrük Nakliye Faturası Toplam', N'2'),
+        (N'Yeni Gümrük Nakliye Faturası Tevkifat Tutar', N'2'),
+        (N'Yeni Gümrük Nakliye Faturası Net KDV Tutar', N'2'),
+        (N'Yeni Gümrük Nakliye Faturası Döviz Kuru', N'2'),
+        (N'Stok Açılış Fişleri Toplam Tutar', N'2'),
+        (N'Yeni Stok Açılış Fişi Adet', N'2'),
+        (N'Yeni Stok Açılış Fişi Birim Fiyat', N'2'),
+        (N'Yeni Stok Açılış Fişi Toplam Fiyat', N'2'),
+        (N'Yeni Stok Açılış Fişi Genel Toplam', N'2'),
+        (N'Şubeler Arası Transfer Fişleri Toplam Tutar', N'2'),
+        (N'Yeni Şubeler Arası Transfer Fişi Adet', N'2'),
+        (N'Yeni Şubeler Arası Transfer Fişi Birim Fiyat', N'2'),
+        (N'Yeni Şubeler Arası Transfer Fişi Toplam Fiyat', N'2'),
+        (N'Yeni Şubeler Arası Transfer Fişi Genel Toplam', N'2'),
+        (N'Stok Çıkış Fişleri Toplam Tutar', N'2'),
+        (N'Yeni Stok Çıkış Fişi Adet', N'2'),
+        (N'Yeni Stok Çıkış Fişi Birim Fiyat', N'2'),
+        (N'Yeni Stok Çıkış Fişi Toplam Fiyat', N'2'),
+        (N'Yeni Stok Çıkış Fişi Genel Toplam', N'2'),
+        (N'Yeni Stok Ürün Üretim Fişi Miktar', N'2'),
+        (N'Yeni Stok Ürün Üretim Fişi Hammadde Birim Fiyat', N'2'),
+        (N'Yeni Stok Ürün Üretim Fişi Hammadde Tutar', N'2'),
+        (N'Yeni Stok Ürün Üretim Fişi Fire Oran %', N'2'),
+        (N'Yeni Stok Ürün Üretim Fişi Miktar (Mamül)', N'2'),
+        (N'Yeni Stok Ürün Üretim Fişi Mamul Birim Fiyat', N'2'),
+        (N'Yeni Stok Ürün Üretim Fişi Mamul Tutar', N'2'),
+        (N'Stok Detay Miktar', N'4'),
+        (N'Stok Detay Birim Fiyat', N'4'),
+        (N'Stok Detay Net Tutar', N'2'),
+        (N'Stok Detay Yürüyen Maliyet', N'4'),
+        (N'Stok Detay Döviz Kuru', N'4'),
+        (N'Stok Detay Döviz Tutar', N'2'),
+        (N'Stok Hareketleri Raporu Miktar', N'4'),
+        (N'Stok Hareketleri Raporu Birim Fiyat', N'4'),
+        (N'Stok Hareketleri Raporu Net Tutar', N'2'),
+        (N'Stok Hareketleri Raporu Yürüyen Maliyet', N'4'),
+        (N'Stok Durum Raporu Miktar', N'4'),
+        (N'Stok Durum Raporu Birim Maliyet', N'4'),
+        (N'Stok Durum Raporu Tutar', N'2'),
+        (N'Yeni Sayım Kaydı Sayım Miktar', N'2'),
+        (N'Sayım Farkı Miktar', N'4'),
+        (N'Sayım Farkı Birim Maliyet', N'4'),
+        (N'Sayım Farkı Tutar', N'2'),
+        (N'Cari Extre Tutar', N'2'),
+        (N'Cari Extre Döviz Tutar', N'2'),
+        (N'Cari Extre Kur', N'4'),
+        (N'Mizan Tutar', N'2'),
+        (N'Mizan Döviz Tutar', N'2'),
+        (N'Kur Değerlemesi Kur', N'4'),
+        (N'Kur Değerlemesi Tutar', N'2'),
+        (N'Kur Değerlemesi Döviz Tutar', N'2'),
+        (N'Randıman Raporu Miktar', N'2'),
+        (N'Randıman Raporu Oran', N'2'),
+        (N'Üretim Maliyet Raporu Miktar', N'2'),
+        (N'Üretim Maliyet Raporu Tutar', N'2'),
+        (N'Üretim Maliyet Raporu Birim Maliyet', N'4'),
+        (N'Dönem Devri Miktar', N'4'),
+        (N'Dönem Devri Birim Maliyet', N'4'),
+        (N'Dönem Devri Tutar', N'2'),
+        (N'Yeni Farklı Ürün Transfer Fişi Adet', N'2'),
+        (N'Yeni Farklı Ürün Transfer Fişi Birim Fiyat', N'2'),
+        (N'Yeni Farklı Ürün Transfer Fişi Toplam Fiyat', N'2'),
+        (N'Yeni Farklı Ürün Transfer Fişi Genel Toplam', N'2'),
+        (N'Tediye Fişleri Toplam Borç', N'2'),
+        (N'Tediye Fişleri Toplam Alacak', N'2'),
+        (N'Yeni Tediye Fişi Tutar', N'2'),
+        (N'Yeni Tediye Fişi Toplam', N'2'),
+        (N'Tahsilat Fişleri Toplam Borç', N'2'),
+        (N'Tahsilat Fişleri Toplam Alacak', N'2'),
+        (N'Yeni Tahsilat Fişi Tutar', N'2'),
+        (N'Yeni Tahsilat Fişi Toplam', N'2'),
+        (N'Mahsup Fişleri Toplam Borç', N'2'),
+        (N'Mahsup Fişleri Toplam Alacak', N'2'),
+        (N'Yeni Mahsup Fişi Toplam', N'2'),
+        (N'Yeni Alış Faturası İndirim %', N'2'),
+        (N'Yeni Alış Faturası İndirim Tutar', N'2'),
+        (N'Yeni Alış Faturası Brüt Toplam', N'2'),
+        (N'Yeni Satış Faturası İndirim %', N'2'),
+        (N'Yeni Satış Faturası İndirim Tutar', N'2'),
+        (N'Yeni Satış Faturası Brüt Toplam', N'2'),
+        (N'Yeni Mahsup Fişi Tutar', N'2'),
+        (N'Yeni Mahsup Fişi TL Tutar', N'2'),
+        (N'Yeni Tahsilat Fişi TL Tutar', N'2'),
+        (N'Yeni Tediye Fişi TL Tutar', N'2'),
+        (N'Hesap Planı Bakiye', N'2'),
+        (N'Farklı Ürün Transfer Fişleri Toplam Tutar', N'2'),
+        (N'Üretim Tanımları Miktar', N'4'),
+        (N'Stoklar Üretim Ağırlığı', N'4'),
+        (N'KDV Tanımları Oran', N'2'),
+        (N'Tevkifat KDV Tanımları Oran', N'2'),
+        (N'Dönem Devri Kur', N'4'),
+        (N'Üretim Maliyet Raporu Oran', N'2'),
+        (N'Stokları Birleştir Miktar', N'4'),
+        (N'Stokları Birleştir Birim Maliyet', N'4'),
+        (N'Stokları Birleştir Tutar', N'2'),
+        (N'Yönetim Gideri Dağıtımı Miktar', N'4'),
+        (N'Yönetim Gideri Dağıtımı KG', N'4'),
+        (N'Yönetim Gideri Dağıtımı KG Başına Gider', N'4'),
+        (N'Yönetim Gideri Dağıtımı Tutar', N'2'),
+        (N'Üretim Maliyet Raporu KG', N'2'),
+        (N'Dönem Sonu Raporu Birim Adet', N'2'),
+        (N'Dönem Sonu Raporu Birim KG', N'2'),
+        (N'Liste Raporları Tutar', N'2'),
+        (N'Belge Çıktısı Miktar', N'4'),
+        (N'Belge Çıktısı Birim Fiyat', N'4'),
+        (N'Belge Çıktısı Tutar', N'2'),
+        (N'Belge Çıktısı Kur', N'4');
+
+    INSERT INTO [dbo].[App_Setting] ([SettingGroup], [Explanation], [Value], [IsActive])
+    SELECT N'Küsürat', d.[Explanation], d.[Value], 1
+    FROM @DefaultKusurat d
+    WHERE NOT EXISTS (
+        SELECT 1 FROM [dbo].[App_Setting] s
+        WHERE s.[SettingGroup] = N'Küsürat' AND s.[Explanation] = d.[Explanation]
+    );
+END
+GO
+
+IF OBJECT_ID(N'dbo.App_SchemaVersion', N'U') IS NOT NULL
+   AND NOT EXISTS (
+       SELECT 1 FROM [dbo].[App_SchemaVersion]
+       WHERE [ScriptName] = N'YamanCam.Core' AND [VersionNo] = 42
+   )
+BEGIN
+    INSERT INTO [dbo].[App_SchemaVersion] ([VersionNo], [ScriptName], [Description], [AppliedUtc])
+    VALUES (42, N'YamanCam.Core', N'Varsayilan kusurat ayarlari SQL scripte tasindi (eksik olanlar her calistirmada eklenir)', SYSUTCDATETIME());
+END
+GO
+
+/* ------------------------------------------------------------------ */
+/* Surum 43 - Fatura satirlarina birim (StockUnitId)                   */
+/*   Alis/Alis Iade ve Satis/Satis Iade satirlari. Varsayilan stok     */
+/*   kartindaki birimdir; mevcut satirlar stok birimiyle doldurulur.   */
+/* ------------------------------------------------------------------ */
+IF OBJECT_ID(N'dbo.App_PurchaseInvoiceLine', N'U') IS NOT NULL AND COL_LENGTH('dbo.App_PurchaseInvoiceLine', 'StockUnitId') IS NULL
+    ALTER TABLE [dbo].[App_PurchaseInvoiceLine] ADD [StockUnitId] [int] NULL;
+GO
+
+IF OBJECT_ID(N'dbo.App_PurchaseInvoiceLine', N'U') IS NOT NULL
+   AND OBJECT_ID(N'dbo.App_StockUnit', N'U') IS NOT NULL
+   AND NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name = N'FK_App_PurchaseInvoiceLine_App_StockUnit')
+BEGIN
+    ALTER TABLE [dbo].[App_PurchaseInvoiceLine] WITH CHECK
+    ADD CONSTRAINT [FK_App_PurchaseInvoiceLine_App_StockUnit]
+    FOREIGN KEY([StockUnitId]) REFERENCES [dbo].[App_StockUnit]([RecId]);
+END
+GO
+
+/* Eski satirlar: birim bos ise stok kartindaki birim yazilir (yalnizca surum 43 ilk uygulanirken). */
+IF OBJECT_ID(N'dbo.App_PurchaseInvoiceLine', N'U') IS NOT NULL
+   AND OBJECT_ID(N'dbo.App_SchemaVersion', N'U') IS NOT NULL
+   AND NOT EXISTS (SELECT 1 FROM [dbo].[App_SchemaVersion] WHERE [ScriptName] = N'YamanCam.Core' AND [VersionNo] = 43)
+BEGIN
+    EXEC(N'UPDATE l SET l.[StockUnitId] = s.[StockUnitId]
+          FROM [dbo].[App_PurchaseInvoiceLine] l
+          JOIN [dbo].[App_Stock] s ON s.[RecId] = l.[StockId]
+          WHERE l.[StockUnitId] IS NULL AND s.[StockUnitId] IS NOT NULL');
+END
+GO
+
+IF OBJECT_ID(N'dbo.App_SalesInvoiceLine', N'U') IS NOT NULL AND COL_LENGTH('dbo.App_SalesInvoiceLine', 'StockUnitId') IS NULL
+    ALTER TABLE [dbo].[App_SalesInvoiceLine] ADD [StockUnitId] [int] NULL;
+GO
+
+IF OBJECT_ID(N'dbo.App_SalesInvoiceLine', N'U') IS NOT NULL
+   AND OBJECT_ID(N'dbo.App_StockUnit', N'U') IS NOT NULL
+   AND NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name = N'FK_App_SalesInvoiceLine_App_StockUnit')
+BEGIN
+    ALTER TABLE [dbo].[App_SalesInvoiceLine] WITH CHECK
+    ADD CONSTRAINT [FK_App_SalesInvoiceLine_App_StockUnit]
+    FOREIGN KEY([StockUnitId]) REFERENCES [dbo].[App_StockUnit]([RecId]);
+END
+GO
+
+/* Eski satirlar: birim bos ise stok kartindaki birim yazilir (yalnizca surum 43 ilk uygulanirken). */
+IF OBJECT_ID(N'dbo.App_SalesInvoiceLine', N'U') IS NOT NULL
+   AND OBJECT_ID(N'dbo.App_SchemaVersion', N'U') IS NOT NULL
+   AND NOT EXISTS (SELECT 1 FROM [dbo].[App_SchemaVersion] WHERE [ScriptName] = N'YamanCam.Core' AND [VersionNo] = 43)
+BEGIN
+    EXEC(N'UPDATE l SET l.[StockUnitId] = s.[StockUnitId]
+          FROM [dbo].[App_SalesInvoiceLine] l
+          JOIN [dbo].[App_Stock] s ON s.[RecId] = l.[StockId]
+          WHERE l.[StockUnitId] IS NULL AND s.[StockUnitId] IS NOT NULL');
+END
+GO
+
+IF OBJECT_ID(N'dbo.App_SchemaVersion', N'U') IS NOT NULL
+   AND NOT EXISTS (
+       SELECT 1 FROM [dbo].[App_SchemaVersion]
+       WHERE [ScriptName] = N'YamanCam.Core' AND [VersionNo] = 43
+   )
+BEGIN
+    INSERT INTO [dbo].[App_SchemaVersion] ([VersionNo], [ScriptName], [Description], [AppliedUtc])
+    VALUES (43, N'YamanCam.Core', N'Alis/Satis fatura satirlarina birim (StockUnitId) eklendi, eski satirlar stok birimiyle dolduruldu', SYSUTCDATETIME());
+END
+GO
+
+/* ------------------------------------------------------------------ */
+/* Surum 44 - Faturalara Ozel Kod (SpecialCode)                        */
+/*   Alis/Alis Iade ve Satis/Satis Iade (eski sistemde OzelKod1).      */
+/* ------------------------------------------------------------------ */
+IF OBJECT_ID(N'dbo.App_PurchaseInvoice', N'U') IS NOT NULL AND COL_LENGTH('dbo.App_PurchaseInvoice', 'SpecialCode') IS NULL
+    ALTER TABLE [dbo].[App_PurchaseInvoice] ADD [SpecialCode] [nvarchar](50) NULL;
+GO
+
+IF OBJECT_ID(N'dbo.App_SalesInvoice', N'U') IS NOT NULL AND COL_LENGTH('dbo.App_SalesInvoice', 'SpecialCode') IS NULL
+    ALTER TABLE [dbo].[App_SalesInvoice] ADD [SpecialCode] [nvarchar](50) NULL;
+GO
+
+IF OBJECT_ID(N'dbo.App_SchemaVersion', N'U') IS NOT NULL
+   AND NOT EXISTS (
+       SELECT 1 FROM [dbo].[App_SchemaVersion]
+       WHERE [ScriptName] = N'YamanCam.Core' AND [VersionNo] = 44
+   )
+BEGIN
+    INSERT INTO [dbo].[App_SchemaVersion] ([VersionNo], [ScriptName], [Description], [AppliedUtc])
+    VALUES (44, N'YamanCam.Core', N'App_PurchaseInvoice / App_SalesInvoice tablolarina SpecialCode (Ozel Kod) eklendi', SYSUTCDATETIME());
+END
+GO
+
+/* ------------------------------------------------------------------ */
+/* Surum 45 - Yonetim Gideri Stok Dagitimi                             */
+/*   App_OverheadDistribution / App_OverheadDistributionLine           */
+/*   (eski yongiddagstok + BlgcVW_YONMALIYET; gider KG payina gore     */
+/*    mamullere miktarsiz maliyet hareketi olarak yazilir)             */
+/* ------------------------------------------------------------------ */
+IF OBJECT_ID(N'dbo.App_OverheadDistribution', N'U') IS NULL
+BEGIN
+    CREATE TABLE [dbo].[App_OverheadDistribution](
+        [RecId]         [int] IDENTITY(1,1) NOT NULL,
+        [WorkPlaceId]   [int] NOT NULL,
+        [StartDate]     [datetime2](0) NOT NULL,
+        [EndDate]       [datetime2](0) NOT NULL,
+        [AccountCodes]  [nvarchar](200) NOT NULL CONSTRAINT [DF_App_OverheadDistribution_AccountCodes] DEFAULT (N'730'),
+        [TotalExpense]  [decimal](28, 10) NOT NULL CONSTRAINT [DF_App_OverheadDistribution_TotalExpense] DEFAULT (0),
+        [TotalWeight]   [decimal](28, 10) NOT NULL CONSTRAINT [DF_App_OverheadDistribution_TotalWeight] DEFAULT (0),
+        [UnitExpense]   [decimal](28, 10) NOT NULL CONSTRAINT [DF_App_OverheadDistribution_UnitExpense] DEFAULT (0),
+        [Description]   [nvarchar](500) NULL,
+        [ProcessDate]   [datetime2](0) NOT NULL CONSTRAINT [DF_App_OverheadDistribution_ProcessDate] DEFAULT (SYSDATETIME()),
+        [IsActive]      [bit] NULL CONSTRAINT [DF_App_OverheadDistribution_IsActive] DEFAULT (1),
+        [CreatedDate]   [datetime2](0) NULL CONSTRAINT [DF_App_OverheadDistribution_CreatedDate] DEFAULT (SYSUTCDATETIME()),
+        CONSTRAINT [PK_App_OverheadDistribution] PRIMARY KEY CLUSTERED ([RecId] ASC)
+    ) ON [PRIMARY];
+END
+GO
+
+IF OBJECT_ID(N'dbo.App_OverheadDistribution', N'U') IS NOT NULL
+   AND OBJECT_ID(N'dbo.App_WorkPlace', N'U') IS NOT NULL
+   AND NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name = N'FK_App_OverheadDistribution_App_WorkPlace')
+BEGIN
+    ALTER TABLE [dbo].[App_OverheadDistribution] WITH CHECK
+    ADD CONSTRAINT [FK_App_OverheadDistribution_App_WorkPlace]
+    FOREIGN KEY([WorkPlaceId]) REFERENCES [dbo].[App_WorkPlace]([RecId]);
+END
+GO
+
+IF OBJECT_ID(N'dbo.App_OverheadDistributionLine', N'U') IS NULL
+BEGIN
+    CREATE TABLE [dbo].[App_OverheadDistributionLine](
+        [RecId]               [int] IDENTITY(1,1) NOT NULL,
+        [DistributionId]      [int] NOT NULL,
+        [LineNo]              [int] NOT NULL CONSTRAINT [DF_App_OverheadDistributionLine_LineNo] DEFAULT (0),
+        [ProductionVoucherId] [int] NOT NULL,
+        [ProductionDate]      [datetime2](0) NOT NULL,
+        [RawMaterialStockId]  [int] NOT NULL,
+        [ProductStockId]      [int] NOT NULL,
+        [RawMaterialQuantity] [decimal](28, 10) NOT NULL CONSTRAINT [DF_App_OverheadDistributionLine_RawMaterialQuantity] DEFAULT (0),
+        [UnitWeight]          [decimal](28, 10) NOT NULL CONSTRAINT [DF_App_OverheadDistributionLine_UnitWeight] DEFAULT (1),
+        [TotalWeight]         [decimal](28, 10) NOT NULL CONSTRAINT [DF_App_OverheadDistributionLine_TotalWeight] DEFAULT (0),
+        [Amount]              [decimal](28, 10) NOT NULL CONSTRAINT [DF_App_OverheadDistributionLine_Amount] DEFAULT (0),
+        [CreatedDate]         [datetime2](0) NULL CONSTRAINT [DF_App_OverheadDistributionLine_CreatedDate] DEFAULT (SYSUTCDATETIME()),
+        CONSTRAINT [PK_App_OverheadDistributionLine] PRIMARY KEY CLUSTERED ([RecId] ASC)
+    ) ON [PRIMARY];
+END
+GO
+
+IF OBJECT_ID(N'dbo.App_OverheadDistributionLine', N'U') IS NOT NULL
+   AND OBJECT_ID(N'dbo.App_OverheadDistribution', N'U') IS NOT NULL
+   AND NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name = N'FK_App_OverheadDistributionLine_App_OverheadDistribution')
+BEGIN
+    ALTER TABLE [dbo].[App_OverheadDistributionLine] WITH CHECK
+    ADD CONSTRAINT [FK_App_OverheadDistributionLine_App_OverheadDistribution]
+    FOREIGN KEY([DistributionId]) REFERENCES [dbo].[App_OverheadDistribution]([RecId])
+    ON DELETE CASCADE;
+END
+GO
+
+IF OBJECT_ID(N'dbo.App_OverheadDistributionLine', N'U') IS NOT NULL
+   AND OBJECT_ID(N'dbo.App_ProductionVoucher', N'U') IS NOT NULL
+   AND NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name = N'FK_App_OverheadDistributionLine_App_ProductionVoucher')
+BEGIN
+    ALTER TABLE [dbo].[App_OverheadDistributionLine] WITH CHECK
+    ADD CONSTRAINT [FK_App_OverheadDistributionLine_App_ProductionVoucher]
+    FOREIGN KEY([ProductionVoucherId]) REFERENCES [dbo].[App_ProductionVoucher]([RecId]);
+END
+GO
+
+IF OBJECT_ID(N'dbo.App_OverheadDistributionLine', N'U') IS NOT NULL
+   AND OBJECT_ID(N'dbo.App_Stock', N'U') IS NOT NULL
+   AND NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name = N'FK_App_OverheadDistributionLine_RawMaterialStock')
+BEGIN
+    ALTER TABLE [dbo].[App_OverheadDistributionLine] WITH CHECK
+    ADD CONSTRAINT [FK_App_OverheadDistributionLine_RawMaterialStock]
+    FOREIGN KEY([RawMaterialStockId]) REFERENCES [dbo].[App_Stock]([RecId]);
+END
+GO
+
+IF OBJECT_ID(N'dbo.App_OverheadDistributionLine', N'U') IS NOT NULL
+   AND OBJECT_ID(N'dbo.App_Stock', N'U') IS NOT NULL
+   AND NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name = N'FK_App_OverheadDistributionLine_ProductStock')
+BEGIN
+    ALTER TABLE [dbo].[App_OverheadDistributionLine] WITH CHECK
+    ADD CONSTRAINT [FK_App_OverheadDistributionLine_ProductStock]
+    FOREIGN KEY([ProductStockId]) REFERENCES [dbo].[App_Stock]([RecId]);
+END
+GO
+
+IF OBJECT_ID(N'dbo.App_SchemaVersion', N'U') IS NOT NULL
+   AND NOT EXISTS (
+       SELECT 1 FROM [dbo].[App_SchemaVersion]
+       WHERE [ScriptName] = N'YamanCam.Core' AND [VersionNo] = 45
+   )
+BEGIN
+    INSERT INTO [dbo].[App_SchemaVersion] ([VersionNo], [ScriptName], [Description], [AppliedUtc])
+    VALUES (45, N'YamanCam.Core', N'App_OverheadDistribution / App_OverheadDistributionLine (Yonetim Gideri Stok Dagitimi) eklendi', SYSUTCDATETIME());
 END
 GO

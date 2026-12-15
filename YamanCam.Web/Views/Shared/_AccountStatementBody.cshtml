@@ -1,0 +1,210 @@
+@using System.Globalization
+@using YamanCam.Web.Services
+@model YamanCam.Web.Models.AppAccountStatementViewModel
+@*
+    Tek bir hesabın ekstre gövdesi (özet kutuları + hareket tablosu).
+    Hesap Planı > Extre ve Raporlar > Cari Extre ekranları ortak kullanır.
+    ViewData["ShowAccountHeader"] = true ise kartın başında hesap kodu / adı gösterilir
+    (çoklu hesap raporunda her hesabın ayrı kartı için).
+*@
+@{
+    var kusurat = ViewData["Kusurat"] as IReadOnlyDictionary<string, int>;
+    int Dec(string key, int defaultValue) => NumberFormatHelper.Get(kusurat, key, defaultValue);
+    var tutarFormat = NumberFormatHelper.Format(Dec("Cari Extre Tutar", 2));
+    var dovizTutarFormat = NumberFormatHelper.Format(Dec("Cari Extre Döviz Tutar", 2));
+    var kurFormat = NumberFormatHelper.Format(Dec("Cari Extre Kur", 4));
+    string Amt(decimal value) => value == 0 ? "-" : value.ToString(tutarFormat, CultureInfo.InvariantCulture);
+    string FxAmt(decimal value) => value == 0 ? "-" : value.ToString(dovizTutarFormat, CultureInfo.InvariantCulture);
+    string Bal(decimal value, string format) => value == 0
+        ? 0m.ToString(format, CultureInfo.InvariantCulture)
+        : $"{Math.Abs(value).ToString(format, CultureInfo.InvariantCulture)} {(value > 0 ? "B" : "A")}";
+    var showFxBalance = Model.HasCurrencyBalance;
+    var colCount = showFxBalance ? 16 : 15;
+    var showHeader = ViewData["ShowAccountHeader"] as bool? == true;
+}
+
+<div class="card border-0 shadow-sm mb-3 statement-card">
+    <div class="card-body">
+        @if (showHeader)
+        {
+            <div class="d-flex justify-content-between align-items-baseline mb-2">
+                <h2 class="h6 mb-0">@Model.AccountCode - @Model.AccountName @(showFxBalance ? $"({Model.AccountCurrencyCode})" : "")</h2>
+                @if (Model.IsGroupAccount)
+                {
+                    <span class="text-muted small">Alt hesaplar dahil</span>
+                }
+            </div>
+        }
+
+        <div class="row g-3 mb-3">
+            <div class="col-md-3 col-3">
+                <div class="border rounded p-2 text-center">
+                    <div class="text-muted small">Devir Bakiye</div>
+                    <div class="fw-semibold">@Bal(Model.OpeningBalance, tutarFormat)</div>
+                    @if (showFxBalance)
+                    {
+                        <div class="small text-muted">@Bal(Model.OpeningCurrencyBalance, dovizTutarFormat) @Model.AccountCurrencyCode</div>
+                    }
+                </div>
+            </div>
+            <div class="col-md-3 col-3">
+                <div class="border rounded p-2 text-center">
+                    <div class="text-muted small">Dönem Borç</div>
+                    <div class="fw-semibold">@Model.TotalDebit.ToString(tutarFormat, CultureInfo.InvariantCulture)</div>
+                    @if (showFxBalance)
+                    {
+                        <div class="small text-muted">@Model.TotalCurrencyDebit.ToString(dovizTutarFormat, CultureInfo.InvariantCulture) @Model.AccountCurrencyCode</div>
+                    }
+                </div>
+            </div>
+            <div class="col-md-3 col-3">
+                <div class="border rounded p-2 text-center">
+                    <div class="text-muted small">Dönem Alacak</div>
+                    <div class="fw-semibold">@Model.TotalCredit.ToString(tutarFormat, CultureInfo.InvariantCulture)</div>
+                    @if (showFxBalance)
+                    {
+                        <div class="small text-muted">@Model.TotalCurrencyCredit.ToString(dovizTutarFormat, CultureInfo.InvariantCulture) @Model.AccountCurrencyCode</div>
+                    }
+                </div>
+            </div>
+            <div class="col-md-3 col-3">
+                <div class="border rounded p-2 text-center">
+                    <div class="text-muted small">Bakiye</div>
+                    <div class="fw-semibold">@Bal(Model.ClosingBalance, tutarFormat)</div>
+                    @if (showFxBalance)
+                    {
+                        <div class="small text-muted">@Bal(Model.ClosingCurrencyBalance, dovizTutarFormat) @Model.AccountCurrencyCode</div>
+                    }
+                </div>
+            </div>
+        </div>
+
+        <div class="border rounded overflow-hidden">
+            <div class="d-flex justify-content-end p-2 border-bottom bg-light no-print">
+                <button type="button" class="btn btn-sm btn-outline-secondary statement-clear-filters">Filtreleri Temizle</button>
+            </div>
+
+            <div class="table-responsive">
+                <table class="table table-sm table-hover align-middle mb-0 statement-grid">
+                    <thead>
+                        <tr>
+                            <th class="stmt-col-date">Tarih</th>
+                            <th>Belge No</th>
+                            <th>Belge Tipi</th>
+                            <th>Hesap</th>
+                            <th>Şirket</th>
+                            <th>Şube</th>
+                            <th class="stmt-col-desc">Açıklama</th>
+                            <th class="text-end">Borç</th>
+                            <th class="text-end">Alacak</th>
+                            <th class="text-end">Bakiye</th>
+                            <th>Döviz</th>
+                            <th class="text-end">Kur</th>
+                            <th class="text-end">Döviz Borç</th>
+                            <th class="text-end">Döviz Alacak</th>
+                            @if (showFxBalance)
+                            {
+                                <th class="text-end">Döviz Bakiye (@Model.AccountCurrencyCode)</th>
+                            }
+                            <th class="no-print"></th>
+                        </tr>
+                        <tr class="table-light no-print">
+                            <th><input type="text" class="form-control form-control-sm column-filter" data-col="0" placeholder="Ara..." /></th>
+                            <th><input type="text" class="form-control form-control-sm column-filter" data-col="1" placeholder="Ara..." /></th>
+                            <th><input type="text" class="form-control form-control-sm column-filter" data-col="2" placeholder="Ara..." /></th>
+                            <th><input type="text" class="form-control form-control-sm column-filter" data-col="3" placeholder="Ara..." /></th>
+                            <th><input type="text" class="form-control form-control-sm column-filter" data-col="4" placeholder="Ara..." /></th>
+                            <th><input type="text" class="form-control form-control-sm column-filter" data-col="5" placeholder="Ara..." /></th>
+                            <th><input type="text" class="form-control form-control-sm column-filter" data-col="6" placeholder="Ara..." /></th>
+                            <th colspan="3"></th>
+                            <th><input type="text" class="form-control form-control-sm column-filter" data-col="10" placeholder="Ara..." /></th>
+                            <th colspan="@(showFxBalance ? 5 : 4)"></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (Model.StartDate.HasValue)
+                        {
+                            <tr class="statement-opening fst-italic table-light">
+                                <td class="stmt-col-date">@Model.StartDate.Value.ToString("dd.MM.yyyy")</td>
+                                <td></td>
+                                <td>Devir</td>
+                                <td colspan="4">Dönem başı bakiye</td>
+                                <td></td>
+                                <td></td>
+                                <td class="text-end">@Bal(Model.OpeningBalance, tutarFormat)</td>
+                                <td colspan="4"></td>
+                                @if (showFxBalance)
+                                {
+                                    <td class="text-end">@Bal(Model.OpeningCurrencyBalance, dovizTutarFormat)</td>
+                                }
+                                <td class="no-print"></td>
+                            </tr>
+                        }
+                        @if (Model.Items.Count == 0)
+                        {
+                            <tr class="empty-data-row">
+                                <td colspan="@colCount" class="text-center text-muted">Kayıt bulunamadı.</td>
+                            </tr>
+                        }
+                        else
+                        {
+                            foreach (var item in Model.Items)
+                            {
+                                var isTry = AccountMovementService.IsTry(item.CurrencyCode);
+                                <tr class="data-row">
+                                    <td class="stmt-col-date">@item.VoucherDate.ToString("dd.MM.yyyy")</td>
+                                    <td>@item.VoucherNo</td>
+                                    <td>@item.VoucherTypeLabel</td>
+                                    <td>@item.AccountCode - @item.AccountName</td>
+                                    <td>@(item.CompanyName ?? "-")</td>
+                                    <td>@(item.WorkPlaceName ?? "-")</td>
+                                    <td class="stmt-col-desc">@(item.Description ?? "-")</td>
+                                    <td class="text-end">@Amt(item.DebitAmount)</td>
+                                    <td class="text-end">@Amt(item.CreditAmount)</td>
+                                    <td class="text-end text-nowrap">@Bal(item.RunningBalance, tutarFormat)</td>
+                                    <td>@item.CurrencyCode</td>
+                                    <td class="text-end">@(isTry ? "-" : item.ExchangeRate.ToString(kurFormat, CultureInfo.InvariantCulture))</td>
+                                    <td class="text-end">@(isTry ? "-" : FxAmt(item.CurrencyDebitAmount))</td>
+                                    <td class="text-end">@(isTry ? "-" : FxAmt(item.CurrencyCreditAmount))</td>
+                                    @if (showFxBalance)
+                                    {
+                                        <td class="text-end text-nowrap">@Bal(item.RunningCurrencyBalance ?? 0m, dovizTutarFormat)</td>
+                                    }
+                                    <td class="text-end text-nowrap no-print">
+                                        <a asp-controller="@item.VoucherControllerName" asp-action="Edit" asp-route-id="@item.VoucherRecId" class="btn btn-sm btn-outline-primary">Belgeyi Aç</a>
+                                    </td>
+                                </tr>
+                            }
+                            <tr class="statement-no-results d-none">
+                                <td colspan="@colCount" class="text-center text-muted">Filtreye uygun kayıt bulunamadı.</td>
+                            </tr>
+                        }
+                    </tbody>
+                    @if (Model.Items.Count > 0)
+                    {
+                        <tfoot>
+                            <tr class="table-light fw-semibold">
+                                <td colspan="7" class="text-end">Dönem Toplamı / Bakiye</td>
+                                <td class="text-end">@Model.TotalDebit.ToString(tutarFormat, CultureInfo.InvariantCulture)</td>
+                                <td class="text-end">@Model.TotalCredit.ToString(tutarFormat, CultureInfo.InvariantCulture)</td>
+                                <td class="text-end text-nowrap">@Bal(Model.ClosingBalance, tutarFormat)</td>
+                                <td colspan="2"></td>
+                                @if (showFxBalance)
+                                {
+                                    <td class="text-end">@Model.TotalCurrencyDebit.ToString(dovizTutarFormat, CultureInfo.InvariantCulture)</td>
+                                    <td class="text-end">@Model.TotalCurrencyCredit.ToString(dovizTutarFormat, CultureInfo.InvariantCulture)</td>
+                                    <td class="text-end text-nowrap">@Bal(Model.ClosingCurrencyBalance, dovizTutarFormat)</td>
+                                }
+                                else
+                                {
+                                    <td colspan="2"></td>
+                                }
+                                <td class="no-print"></td>
+                            </tr>
+                        </tfoot>
+                    }
+                </table>
+            </div>
+        </div>
+    </div>
+</div>

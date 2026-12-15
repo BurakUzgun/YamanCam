@@ -54,6 +54,13 @@
                     <option value="">Tümü</option>
                 </select>
             </div>
+            <div class="col-md-2">
+                <label class="form-label" for="summary">Görünüm</label>
+                <select id="summary" name="summary" class="form-select">
+                    <option value="false" selected="@(!Model.Summary ? "selected" : null)">Detay</option>
+                    <option value="true" selected="@(Model.Summary ? "selected" : null)">Özet</option>
+                </select>
+            </div>
             <div class="col-12 d-flex gap-2">
                 <button type="submit" class="btn btn-primary">Listele</button>
                 <a asp-action="Index" class="btn btn-outline-secondary">Temizle</a>
@@ -62,6 +69,72 @@
     </div>
 </div>
 
+@if (Model.Summary)
+{
+    var branches = Model.Groups
+        .Where(g => g.Lines.Count > 0)
+        .GroupBy(g => g.WorkPlaceName)
+        .OrderBy(g => g.Key)
+        .ToList();
+    <div class="card border-0 shadow-sm">
+        <div class="card-body">
+            <h2 class="h6 mb-2">Özet (şube + stok)@(string.IsNullOrWhiteSpace(Model.TransactionType) ? "" : $" - {Model.TransactionType}")</h2>
+            <div class="table-responsive">
+                <table class="table table-sm table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Stok</th>
+                            <th>Birim</th>
+                            <th class="text-end">Hareket</th>
+                            <th class="text-end">Giriş Miktar</th>
+                            <th class="text-end">Çıkış Miktar</th>
+                            <th class="text-end">Net Miktar</th>
+                            <th class="text-end">Net Tutar</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (branches.Count == 0)
+                        {
+                            <tr><td colspan="7" class="text-center text-muted">Kayıt bulunamadı.</td></tr>
+                        }
+                        @foreach (var branch in branches)
+                        {
+                            <tr class="table-secondary"><td colspan="7" class="fw-semibold">Şube: @branch.Key</td></tr>
+                            foreach (var group in branch.OrderBy(x => x.StockCode))
+                            {
+                                <tr>
+                                    <td><span class="text-muted">@group.StockCode</span> @group.StockName</td>
+                                    <td>@group.StockUnitCode</td>
+                                    <td class="text-end">@group.Lines.Count</td>
+                                    <td class="text-end">@Qty(group.TotalIn)</td>
+                                    <td class="text-end">@Qty(group.TotalOut)</td>
+                                    <td class="text-end">@Qty(group.TotalIn - group.TotalOut)</td>
+                                    <td class="text-end">@group.TotalNetAmount.ToString(netTutarFormat, CultureInfo.InvariantCulture)</td>
+                                </tr>
+                            }
+                            <tr class="fw-semibold table-light">
+                                <td colspan="6">@branch.Key ŞUBESİ TOPLAMI</td>
+                                <td class="text-end">@branch.Sum(x => x.TotalNetAmount).ToString(netTutarFormat, CultureInfo.InvariantCulture)</td>
+                            </tr>
+                        }
+                    </tbody>
+                    @if (branches.Count > 0)
+                    {
+                        <tfoot class="fw-bold">
+                            <tr>
+                                <td colspan="6">GENEL TOPLAM</td>
+                                <td class="text-end">@Model.TotalNetAmount.ToString(netTutarFormat, CultureInfo.InvariantCulture)</td>
+                            </tr>
+                        </tfoot>
+                    }
+                </table>
+            </div>
+            <p class="small text-muted mt-2 mb-0">Eski "Alış Özet / Satış Özet / Tümü Özet" türleri için İşlem Türü'nü seçin (boş = tümü). Miktarlar dönem içi hareketlerdir.</p>
+        </div>
+    </div>
+}
+else
+{
 <div class="card border-0 shadow-sm">
     <div class="card-body">
         <div class="border rounded overflow-hidden">
@@ -172,6 +245,7 @@
         </div>
     </div>
 </div>
+}
 
 @section Scripts {
     <script>

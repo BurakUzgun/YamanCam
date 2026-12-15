@@ -21,17 +21,20 @@ public class AppProductionVouchersController : Controller
     private readonly IAppLogService _appLogService;
     private readonly IUserRightService _userRightService;
     private readonly IAppSettingService _appSettingService;
+    private readonly IStockMovementService _stockMovementService;
 
     public AppProductionVouchersController(
         ApplicationDbContext context,
         IAppLogService appLogService,
         IUserRightService userRightService,
-        IAppSettingService appSettingService)
+        IAppSettingService appSettingService,
+        IStockMovementService stockMovementService)
     {
         _context = context;
         _appLogService = appLogService;
         _userRightService = userRightService;
         _appSettingService = appSettingService;
+        _stockMovementService = stockMovementService;
     }
 
     [HttpGet]
@@ -289,17 +292,27 @@ public class AppProductionVouchersController : Controller
 
         ModelState.Clear();
 
+        if (vm.ProductionDate == default)
+        {
+            vm.ProductionDate = vm.VoucherDate == default ? DateTime.Today : vm.VoucherDate;
+        }
+
         if (!vm.WorkPlaceId.HasValue)
         {
             ModelState.AddModelError(nameof(vm.WorkPlaceId), "Satır oluşturmak için önce şube seçilmelidir.");
         }
+        else if (vm.GenerateWasteRate < 0 || vm.GenerateWasteRate > 100)
+        {
+            ModelState.AddModelError(nameof(vm.GenerateWasteRate), "Fire oranı 0 ile 100 arasında olmalıdır.");
+        }
         else
         {
-            vm.Lines = await BuildGeneratedLinesAsync(vm.WorkPlaceId.Value);
+            vm.Lines = await BuildGeneratedLinesAsync(
+                vm.WorkPlaceId.Value, vm.ProductionDate, vm.GenerateWasteRate, vm.RecId);
 
             if (vm.Lines.Count == 0)
             {
-                TempData["ErrorMessage"] = "Bu şube için üretilmesi gereken bir malzeme bulunamadı (satılan miktar, daha önce üretilmiş miktara eşit ya da daha az).";
+                TempData["ErrorMessage"] = "Bu şube için Üretim Tarihi'ne kadar üretilmesi gereken bir malzeme bulunamadı (son üretimden sonra satılan miktar sıfır ya da daha az).";
             }
         }
 
@@ -309,20 +322,30 @@ public class AppProductionVouchersController : Controller
     }
 
     /// <summary>
-    /// Şubedeki her aktif Üretim Tanımı için: o mamül daha önce üretildiyse son üretim
-    /// tarihinden sonraki, hiç üretilmediyse tüm zamanlardaki Satış Faturaları (Satış İade
-    /// düşülerek) toplam miktarı "üretilecek mamül miktarı" olarak alınır. Gereken hammadde
-    /// miktarı bu miktarın Üretim Tanımı'ndaki dönüşüm oranıyla çarpımıdır. Hammadde birim
-    /// fiyatı, aynı tarih aralığındaki Alış Faturaları + Satış İade Faturaları net
-    /// tutar/miktar toplamlarının ağırlıklı ortalamasıdır; bu fiyat hem hammadde hem mamül
-    /// birim fiyatı olarak kullanılır. Tüm tarih aralığı kontrolleri faturanın üzerinde
-    /// yazan Fatura Tarihi (InvoiceDate) yerine ayrı girilen İşlem Tarihi
-    /// (TransactionDate) baz alınarak yapılır.
+    /// Eski sistemdeki Uretim2Kayit.SatirEkleme mantığı. Şubedeki her aktif Üretim Tanımı için:
+    /// <list type="bullet">
+    /// <item><b>Tarih sınırı:</b> Üretim Tarihi'ne kadar (dahil) olan Satış Faturaları (Satış
+    /// İade düşülerek) toplanır. Mamül bu tarihten önce üretildiyse yalnızca son üretim
+    /// tarihinden sonraki satışlar alınır (düzeltilen fişin kendisi hariç).</item>
+    /// <item><b>Hammadde miktarı:</b> mamülün stok kartında Üretim Ağırlığı (0 ve 1 dışında)
+    /// varsa mamül miktarı × ağırlık / 1000; yoksa mamül miktarı / (tanımdaki Üretim Miktar / 1000) × 100.</item>
+    /// <item><b>Fire:</b> bulunan hammadde miktarı (1 + Fire Oranı / 100) ile çarpılır.</item>
+    /// <item><b>Maliyet:</b> hammaddenin şubedeki, Üretim Tarihi itibarıyla son yürüyen
+    /// ortalama birim maliyeti (Stok Detay ile aynı hesap).</item>
+    /// </list>
+    /// Tüm faturalarda tarih olarak İşlem Tarihi (TransactionDate) kullanılır.
     /// </summary>
-    private async Task<List<AppProductionVoucherLineEditViewModel>> BuildGeneratedLinesAsync(int workPlaceId)
+    private async Task<List<AppProductionVoucherLineEditViewModel>> BuildGeneratedLinesAsync(
+        int workPlaceId,
+        DateTime productionDate,
+        decimal wasteRate,
+        int voucherId)
     {
+        var endExclusive = productionDate.Date.AddDays(1);
+
         var definitions = await _context.AppProductionDefinitions
             .AsNoTracking()
+            .Include(x => x.ProductStock)
             .Where(x => x.IsActive != false && x.WorkPlaceId == workPlaceId)
             .ToListAsync();
 
@@ -335,30 +358,29 @@ public class AppProductionVouchersController : Controller
                 .AsNoTracking()
                 .Where(l => l.ProductStockId == def.ProductStockId
                     && l.Voucher != null
+                    && l.Voucher.RecId != voucherId
                     && l.Voucher.WorkPlaceId == workPlaceId
-                    && l.Voucher.IsActive != false)
+                    && l.Voucher.IsActive != false
+                    && l.Voucher.ProductionDate < endExclusive)
                 .OrderByDescending(l => l.Voucher!.ProductionDate)
                 .Select(l => (DateTime?)l.Voucher!.ProductionDate)
                 .FirstOrDefaultAsync();
 
-            var soldQty = await _context.AppSalesInvoiceLines
+            var salesLines = _context.AppSalesInvoiceLines
                 .AsNoTracking()
                 .Where(l => l.StockId == def.ProductStockId
                     && l.Invoice != null
                     && l.Invoice.WorkPlaceId == workPlaceId
                     && l.Invoice.IsActive != false
-                    && l.Invoice.IsReturn != true
-                    && (lastProductionDate == null || l.Invoice.TransactionDate > lastProductionDate.Value))
+                    && l.Invoice.TransactionDate < endExclusive
+                    && (lastProductionDate == null || l.Invoice.TransactionDate > lastProductionDate.Value));
+
+            var soldQty = await salesLines
+                .Where(l => l.Invoice!.IsReturn != true)
                 .SumAsync(l => (decimal?)l.Quantity) ?? 0m;
 
-            var returnedQty = await _context.AppSalesInvoiceLines
-                .AsNoTracking()
-                .Where(l => l.StockId == def.ProductStockId
-                    && l.Invoice != null
-                    && l.Invoice.WorkPlaceId == workPlaceId
-                    && l.Invoice.IsActive != false
-                    && l.Invoice.IsReturn == true
-                    && (lastProductionDate == null || l.Invoice.TransactionDate > lastProductionDate.Value))
+            var returnedQty = await salesLines
+                .Where(l => l.Invoice!.IsReturn == true)
                 .SumAsync(l => (decimal?)l.Quantity) ?? 0m;
 
             var productQuantity = soldQty - returnedQty;
@@ -367,53 +389,37 @@ public class AppProductionVouchersController : Controller
                 continue;
             }
 
-            var rawMaterialQuantity = Math.Round(productQuantity * def.ProductionQuantity, 10, MidpointRounding.AwayFromZero);
+            /* Eski sistemde StokUretimA = 1 "ağırlık yok" anlamındaydı. Ağırlık yoksa eski
+               formül: Mamül Miktarı / (Üretim Miktar / 1000) x 100. */
+            var weight = def.ProductStock?.ProductionWeight ?? 0m;
+            decimal baseRawQuantity;
+            if (weight != 0m && weight != 1m)
+            {
+                baseRawQuantity = productQuantity * weight / 1000m;
+            }
+            else if (def.ProductionQuantity > 0m)
+            {
+                baseRawQuantity = productQuantity / (def.ProductionQuantity / 1000m) * 100m;
+            }
+            else
+            {
+                continue;
+            }
 
-            var purchaseNet = await _context.AppPurchaseInvoiceLines
-                .AsNoTracking()
-                .Where(l => l.StockId == def.RawMaterialStockId
-                    && l.Invoice != null
-                    && l.Invoice.WorkPlaceId == workPlaceId
-                    && l.Invoice.IsActive != false
-                    && l.Invoice.IsReturn != true
-                    && (lastProductionDate == null || l.Invoice.TransactionDate > lastProductionDate.Value))
-                .SumAsync(l => (decimal?)l.NetAmount) ?? 0m;
+            var rawMaterialQuantity = Math.Round(
+                baseRawQuantity * (1m + wasteRate / 100m), 10, MidpointRounding.AwayFromZero);
 
-            var purchaseQty = await _context.AppPurchaseInvoiceLines
-                .AsNoTracking()
-                .Where(l => l.StockId == def.RawMaterialStockId
-                    && l.Invoice != null
-                    && l.Invoice.WorkPlaceId == workPlaceId
-                    && l.Invoice.IsActive != false
-                    && l.Invoice.IsReturn != true
-                    && (lastProductionDate == null || l.Invoice.TransactionDate > lastProductionDate.Value))
-                .SumAsync(l => (decimal?)l.Quantity) ?? 0m;
+            /* Düzeltilen fişin kendi üretim hareketleri maliyete katılmaz. */
+            var cost = await _stockMovementService.GetUnitCostAsync(
+                def.RawMaterialStockId,
+                workPlaceId,
+                productionDate,
+                x => voucherId > 0
+                    && x.SourceRecId == voucherId
+                    && (x.TransactionType == AppStockMovementTypes.ProductionOut
+                        || x.TransactionType == AppStockMovementTypes.ProductionIn));
 
-            var salesReturnOfRawMaterialNet = await _context.AppSalesInvoiceLines
-                .AsNoTracking()
-                .Where(l => l.StockId == def.RawMaterialStockId
-                    && l.Invoice != null
-                    && l.Invoice.WorkPlaceId == workPlaceId
-                    && l.Invoice.IsActive != false
-                    && l.Invoice.IsReturn == true
-                    && (lastProductionDate == null || l.Invoice.TransactionDate > lastProductionDate.Value))
-                .SumAsync(l => (decimal?)l.NetAmount) ?? 0m;
-
-            var salesReturnOfRawMaterialQty = await _context.AppSalesInvoiceLines
-                .AsNoTracking()
-                .Where(l => l.StockId == def.RawMaterialStockId
-                    && l.Invoice != null
-                    && l.Invoice.WorkPlaceId == workPlaceId
-                    && l.Invoice.IsActive != false
-                    && l.Invoice.IsReturn == true
-                    && (lastProductionDate == null || l.Invoice.TransactionDate > lastProductionDate.Value))
-                .SumAsync(l => (decimal?)l.Quantity) ?? 0m;
-
-            var totalCostAmount = purchaseNet + salesReturnOfRawMaterialNet;
-            var totalCostQuantity = purchaseQty + salesReturnOfRawMaterialQty;
-            var unitPrice = totalCostQuantity != 0
-                ? Math.Round(totalCostAmount / totalCostQuantity, 10, MidpointRounding.AwayFromZero)
-                : 0m;
+            var unitPrice = Math.Round(cost.UnitCost, 10, MidpointRounding.AwayFromZero);
 
             lines.Add(new AppProductionVoucherLineEditViewModel
             {
@@ -422,7 +428,7 @@ public class AppProductionVouchersController : Controller
                 RawMaterialQuantity = rawMaterialQuantity,
                 RawMaterialUnitPrice = unitPrice,
                 RawMaterialNetAmount = Math.Round(rawMaterialQuantity * unitPrice, 10, MidpointRounding.AwayFromZero),
-                WasteRate = 0,
+                WasteRate = wasteRate,
                 ProductQuantity = productQuantity,
                 ProductUnitPrice = unitPrice,
                 ProductNetAmount = Math.Round(productQuantity * unitPrice, 10, MidpointRounding.AwayFromZero),

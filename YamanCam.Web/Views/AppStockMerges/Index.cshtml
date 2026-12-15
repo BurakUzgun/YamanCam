@@ -1,6 +1,9 @@
 @model YamanCam.Web.Models.AppStockMergeListViewModel
+@using YamanCam.Web.Services
 @{
     ViewData["Title"] = "Stokları Birleştir İşlemleri";
+    var kusurat = ViewData["Kusurat"] as IReadOnlyDictionary<string, int>;
+    var amountFormat = NumberFormatHelper.Format(NumberFormatHelper.Get(kusurat, "Stokları Birleştir Tutar", 2));
 }
 
 <div class="card border-0 shadow-sm">
@@ -8,7 +11,7 @@
         <div class="d-flex justify-content-between align-items-center mb-3">
             <div>
                 <h1 class="h4 mb-1">Stokları Birleştir İşlemleri</h1>
-                <p class="text-muted mb-0">Stokları birleştirme işlemi kayıtlarını bu ekrandan yönetebilirsiniz.</p>
+                <p class="text-muted mb-0">Birleştirme Kodu dolu stokların şube bakiyelerini hedef stoğa aktarır.</p>
             </div>
             <a asp-action="Create" class="btn btn-primary btn-sm">Yeni Stok Birleştirme</a>
         </div>
@@ -47,6 +50,8 @@
                             <th class="sm-col-date">Dönem Tarihi</th>
                             <th>Şube</th>
                             <th class="sm-col-date">İşlem Tarihi</th>
+                            <th class="text-end">Stok Sayısı</th>
+                            <th class="text-end">Aktarılan Tutar</th>
                             <th></th>
                         </tr>
                         <tr class="table-light">
@@ -54,13 +59,15 @@
                             <th><input type="text" class="form-control form-control-sm column-filter" data-col="1" placeholder="Ara..." /></th>
                             <th><input type="text" class="form-control form-control-sm column-filter" data-col="2" placeholder="Ara..." /></th>
                             <th></th>
+                            <th></th>
+                            <th></th>
                         </tr>
                     </thead>
                     <tbody>
                         @if (Model.Items.Count == 0)
                         {
                             <tr class="empty-data-row">
-                                <td colspan="4" class="text-center text-muted">Kayıt bulunamadı.</td>
+                                <td colspan="6" class="text-center text-muted">Kayıt bulunamadı.</td>
                             </tr>
                         }
                         else
@@ -71,6 +78,8 @@
                                     <td class="sm-col-date">@item.PeriodDate.ToString("dd.MM.yyyy")</td>
                                     <td>@(item.WorkPlaceName ?? "-")</td>
                                     <td class="sm-col-date">@item.ProcessDate.ToString("dd.MM.yyyy HH:mm")</td>
+                                    <td class="text-end">@item.LineCount</td>
+                                    <td class="text-end">@item.TotalAmount.ToString(amountFormat)</td>
                                     <td class="text-end text-nowrap">
                                         @if (Model.ShowDeleted)
                                         {
@@ -85,12 +94,12 @@
                                         }
                                         else
                                         {
-                                            <a asp-action="Edit" asp-route-id="@item.RecId" class="btn btn-sm btn-outline-primary">Düzelt</a>
+                                            <a asp-action="Edit" asp-route-id="@item.RecId" class="btn btn-sm btn-outline-primary">Aç</a>
                                             <form asp-action="Delete" asp-route-id="@item.RecId" method="post" class="d-inline">
                                                 @Html.AntiForgeryToken()
                                                 <button type="submit"
                                                         class="btn btn-sm btn-outline-danger"
-                                                        onclick="return confirm('Bu kaydı silmek istediğinize emin misiniz?');">
+                                                        onclick="return confirm('Birleştirme silinecek ve aktarılan bakiyeler kaynak stoklara geri dönecek. Emin misiniz?');">
                                                     Sil
                                                 </button>
                                             </form>
@@ -99,7 +108,7 @@
                                 </tr>
                             }
                             <tr id="stockMergeNoFilterResults" class="d-none">
-                                <td colspan="4" class="text-center text-muted">Filtreye uygun kayıt bulunamadı.</td>
+                                <td colspan="6" class="text-center text-muted">Filtreye uygun kayıt bulunamadı.</td>
                             </tr>
                         }
                     </tbody>

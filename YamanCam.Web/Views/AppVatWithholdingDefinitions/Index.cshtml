@@ -1,6 +1,9 @@
 @model YamanCam.Web.Models.AppVatWithholdingDefinitionListViewModel
+@inject YamanCam.Web.Services.IAppSettingService AppSettingService
 @{
     ViewData["Title"] = "Tevkifat KDV Tanımları";
+    var kusurat = await AppSettingService.GetKusuratMapAsync();
+    var oranFormat = YamanCam.Web.Services.NumberFormatHelper.FormatTrimmed(YamanCam.Web.Services.NumberFormatHelper.Get(kusurat, "Tevkifat KDV Tanımları Oran", 2));
 }
 
 <div class="card border-0 shadow-sm">
@@ -74,8 +77,8 @@
                                 <tr class="data-row @(item.IsActive ? "" : "text-muted")">
                                     <td class="vat-col-code">@item.WithholdingCode</td>
                                     <td class="vat-col-name">@item.WithholdingName</td>
-                                    <td>@item.VatRate.ToString("0.##")</td>
-                                    <td>@item.WithholdingRate.ToString("0.##")</td>
+                                    <td>@item.VatRate.ToString(oranFormat)</td>
+                                    <td>@item.WithholdingRate.ToString(oranFormat)</td>
                                     <td>@(item.AccountCode ?? "-")</td>
                                     <td class="text-end text-nowrap">
                                         <a asp-action="Edit" asp-route-id="@item.RecId" class="btn btn-sm btn-outline-primary">Düzenle</a>

@@ -11,7 +11,15 @@ public class AppTrialBalanceReportViewModel
     public DateTime EndDate { get; set; }
     public int? MaxLevel { get; set; }
     public bool ShowZero { get; set; }
-    public string? CodePrefix { get; set; }
+    public int? WorkPlaceId { get; set; }
+
+    /// <summary>Hesap kodu aralığı başlangıcı (dahil).</summary>
+    public string? CodeFrom { get; set; }
+
+    /// <summary>Hesap kodu aralığı bitişi (dahil, alt hesaplarıyla birlikte).</summary>
+    public string? CodeTo { get; set; }
+
+    public List<Microsoft.AspNetCore.Mvc.Rendering.SelectListItem> WorkPlaceOptions { get; set; } = new();
 
     public List<int> LevelOptions { get; set; } = new();
     public List<AppTrialBalanceRowViewModel> Rows { get; set; } = new();

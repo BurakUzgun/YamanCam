@@ -34,6 +34,13 @@ public class AppProductionVoucherEditViewModel
     [Display(Name = "Özel Kod")]
     public string? SpecialCode { get; set; }
 
+    /// <summary>
+    /// "Üretim Satır Oluştur" için fire oranı (%). Fişe kaydedilmez; oluşturulan her satırın
+    /// Fire Oran % alanına yazılır (eski sistemdeki Üretim Fire Oranı kutusu).
+    /// </summary>
+    [Display(Name = "Üretim Fire Oranı %")]
+    public decimal GenerateWasteRate { get; set; }
+
     public List<AppProductionVoucherLineEditViewModel> Lines { get; set; } = new();
 
     public IReadOnlyList<SelectListItem> WorkPlaceOptions { get; set; } = Array.Empty<SelectListItem>();

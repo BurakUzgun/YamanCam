@@ -76,6 +76,13 @@
                     <span asp-validation-for="StockType" class="text-danger"></span>
                 </div>
                 <div class="col-md-4">
+                    <label asp-for="ExtraInfoId" class="form-label"></label>
+                    <select asp-for="ExtraInfoId" asp-items="Model.ExtraInfoOptions" class="form-select">
+                        <option value="">Seçiniz</option>
+                    </select>
+                    <span asp-validation-for="ExtraInfoId" class="text-danger"></span>
+                </div>
+                <div class="col-md-4">
                     <label asp-for="ProductionWeight" class="form-label"></label>
                     <input asp-for="ProductionWeight" class="form-control" type="number" step="any" min="0" value="@(Model.ProductionWeight?.ToString(CultureInfo.InvariantCulture))" />
                     <span asp-validation-for="ProductionWeight" class="text-danger"></span>

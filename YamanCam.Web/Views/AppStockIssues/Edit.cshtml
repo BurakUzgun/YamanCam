@@ -126,6 +126,10 @@
             <div class="d-flex flex-wrap gap-2 mt-4">
                 <button type="submit" class="btn btn-primary">Kaydet</button>
                 <a asp-action="Index" class="btn btn-outline-secondary">Vazgeç</a>
+                @if (Model.RecId > 0)
+                {
+                    <a asp-controller="AppDocumentPrints" asp-action="Index" asp-route-type="cikis" asp-route-id="@Model.RecId" target="_blank" class="btn btn-outline-dark">Yazdır</a>
+                }
             </div>
         </form>
 

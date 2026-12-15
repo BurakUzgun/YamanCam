@@ -194,6 +194,7 @@ public class AppStockStatusReportsController : Controller
                     row.ProductionInQuantity += line.Quantity;
                     break;
                 case AppStockMovementTypes.TransferIn:
+                case AppStockMovementTypes.MergeIn:
                     row.OtherInQuantity += line.Quantity;
                     break;
                 case AppStockMovementTypes.Sales:
@@ -205,6 +206,7 @@ public class AppStockStatusReportsController : Controller
                     break;
                 case AppStockMovementTypes.Issue:
                 case AppStockMovementTypes.TransferOut:
+                case AppStockMovementTypes.MergeOut:
                     row.OtherOutQuantity -= line.Quantity;
                     break;
             }

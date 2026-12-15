@@ -1,6 +1,9 @@
 @model YamanCam.Web.Models.AppProductionDefinitionListViewModel
+@inject YamanCam.Web.Services.IAppSettingService AppSettingService
 @{
     ViewData["Title"] = "Üretim Tanımları";
+    var kusurat = await AppSettingService.GetKusuratMapAsync();
+    var miktarFormat = YamanCam.Web.Services.NumberFormatHelper.FormatTrimmed(YamanCam.Web.Services.NumberFormatHelper.Get(kusurat, "Üretim Tanımları Miktar", 4));
 }
 
 <div class="card border-0 shadow-sm">
@@ -72,7 +75,7 @@
                                 <tr class="data-row @(item.IsActive ? "" : "text-muted")">
                                     <td class="production-definition-col-product">@item.ProductStockName</td>
                                     <td class="production-definition-col-raw">@item.RawMaterialStockName</td>
-                                    <td class="production-definition-col-qty">@item.ProductionQuantity.ToString("0.####")</td>
+                                    <td class="production-definition-col-qty">@item.ProductionQuantity.ToString(miktarFormat)</td>
                                     <td class="production-definition-col-workplace">@item.WorkPlaceName</td>
                                     <td class="text-end text-nowrap">
                                         <a asp-action="Edit" asp-route-id="@item.RecId" class="btn btn-sm btn-outline-primary">Düzenle</a>

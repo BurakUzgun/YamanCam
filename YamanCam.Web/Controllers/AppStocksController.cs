@@ -65,6 +65,7 @@ public class AppStocksController : Controller
                 Barcode = x.Barcode,
                 StockType = x.StockType,
                 ProductionWeight = x.ProductionWeight,
+                ExtraInfoName = x.ExtraInfo != null ? x.ExtraInfo.InfoName : null,
                 IsActive = x.IsActive != false
             })
             .ToListAsync();
@@ -317,7 +318,10 @@ public class AppStocksController : Controller
                 new(AppStockMovementTypes.PurchaseReturn, AppStockMovementTypes.PurchaseReturn),
                 new(AppStockMovementTypes.Sales, AppStockMovementTypes.Sales),
                 new(AppStockMovementTypes.ProductionOut, AppStockMovementTypes.ProductionOut),
-                new(AppStockMovementTypes.Issue, AppStockMovementTypes.Issue)
+                new(AppStockMovementTypes.Issue, AppStockMovementTypes.Issue),
+                new(AppStockMovementTypes.MergeIn, AppStockMovementTypes.MergeIn),
+                new(AppStockMovementTypes.MergeOut, AppStockMovementTypes.MergeOut),
+                new(AppStockMovementTypes.OverheadCost, AppStockMovementTypes.OverheadCost)
             },
             BranchSummaries = branchSummaries,
             BranchGroups = branchGroups
@@ -383,6 +387,19 @@ public class AppStocksController : Controller
         vm.MergeStockOptions = mergeStocks
             .Select(x => new SelectListItem($"{x.StockCode} - {x.StockName}", x.RecId.ToString(CultureInfo.InvariantCulture)))
             .ToList();
+
+        /* Pasif ek bilgi, yalnızca bu stokta seçili ise listede kalır. */
+        var extraInfos = await _context.AppStockExtraInfos.AsNoTracking()
+            .Where(x => x.IsActive != false || x.RecId == vm.ExtraInfoId)
+            .OrderBy(x => x.InfoName)
+            .Select(x => new { x.RecId, x.InfoName, x.Description })
+            .ToListAsync();
+
+        vm.ExtraInfoOptions = extraInfos
+            .Select(x => new SelectListItem(
+                string.IsNullOrWhiteSpace(x.Description) ? x.InfoName : $"{x.InfoName} - {x.Description}",
+                x.RecId.ToString(CultureInfo.InvariantCulture)))
+            .ToList();
     }
 
     private async Task ValidateStockAsync(AppStockEditViewModel vm)
@@ -437,6 +454,11 @@ public class AppStocksController : Controller
                 ModelState.AddModelError(nameof(vm.MergeStockId), "Geçersiz birleştirme kodu seçildi.");
             }
         }
+
+        if (vm.ExtraInfoId.HasValue && !await _context.AppStockExtraInfos.AnyAsync(x => x.RecId == vm.ExtraInfoId.Value))
+        {
+            ModelState.AddModelError(nameof(vm.ExtraInfoId), "Geçersiz ek bilgi seçildi.");
+        }
     }
 
     private static AppStockEditViewModel MapToViewModel(AppStock entity)
@@ -454,6 +476,7 @@ public class AppStocksController : Controller
             StockType = entity.StockType,
             ProductionWeight = entity.ProductionWeight,
             MergeStockId = entity.MergeStockId,
+            ExtraInfoId = entity.ExtraInfoId,
             IsActive = entity.IsActive != false
         };
     }
@@ -477,6 +500,7 @@ public class AppStocksController : Controller
         entity.StockType = string.IsNullOrWhiteSpace(vm.StockType) ? null : vm.StockType.Trim();
         entity.ProductionWeight = vm.ProductionWeight;
         entity.MergeStockId = vm.MergeStockId;
+        entity.ExtraInfoId = vm.ExtraInfoId;
         entity.IsActive = vm.IsActive;
     }
 
@@ -489,6 +513,7 @@ public class AppStocksController : Controller
         sb.Append($", Barcode={entity.Barcode}, Type={entity.StockType}");
         sb.Append($", ProductionWeight={entity.ProductionWeight}");
         sb.Append($", MergeStockId={entity.MergeStockId}");
+        sb.Append($", ExtraInfoId={entity.ExtraInfoId}");
         sb.Append($", IsActive={entity.IsActive == true}");
         return sb.ToString();
     }

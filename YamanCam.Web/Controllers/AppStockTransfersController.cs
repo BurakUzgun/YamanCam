@@ -20,17 +20,52 @@ public class AppStockTransfersController : Controller
     private readonly IAppLogService _appLogService;
     private readonly IUserRightService _userRightService;
     private readonly IAppSettingService _appSettingService;
+    private readonly IStockMovementService _stockMovementService;
 
     public AppStockTransfersController(
         ApplicationDbContext context,
         IAppLogService appLogService,
         IUserRightService userRightService,
-        IAppSettingService appSettingService)
+        IAppSettingService appSettingService,
+        IStockMovementService stockMovementService)
     {
         _context = context;
         _appLogService = appLogService;
         _userRightService = userRightService;
         _appSettingService = appSettingService;
+        _stockMovementService = stockMovementService;
+    }
+
+    /// <summary>
+    /// Satırda stok seçilince birim fiyatı doldurmak için: stoğun çıkan şubedeki, fiş tarihi
+    /// sonu itibarıyla yürüyen ortalama birim maliyetini ve bakiyesini döner (eski sistemde
+    /// çıkan şubedeki son MNetMaliyet). Düzeltilen fişin kendi hareketleri hesaba katılmaz.
+    /// </summary>
+    [HttpGet]
+    public async Task<IActionResult> UnitCost(int stockId, int outWorkPlaceId, DateTime? date, int? transferId)
+    {
+        var denied = await EnsureAdmin();
+        if (denied is not null)
+        {
+            return Forbid();
+        }
+
+        if (stockId <= 0 || outWorkPlaceId <= 0)
+        {
+            return Json(new { unitCost = 0m, quantity = 0m });
+        }
+
+        var info = await GetOutUnitCostAsync(stockId, outWorkPlaceId, date ?? DateTime.Today, transferId ?? 0);
+        return Json(new { unitCost = info.UnitCost, quantity = info.Quantity });
+    }
+
+    private Task<StockUnitCostInfo> GetOutUnitCostAsync(int stockId, int outWorkPlaceId, DateTime date, int transferId)
+    {
+        return _stockMovementService.GetUnitCostAsync(stockId, outWorkPlaceId, date,
+            transferId > 0
+                ? x => x.SourceRecId == transferId
+                    && (x.TransactionType == AppStockMovementTypes.TransferOut || x.TransactionType == AppStockMovementTypes.TransferIn)
+                : null);
     }
 
     [HttpGet]
@@ -374,6 +409,13 @@ public class AppStockTransfersController : Controller
             if (line.Quantity <= 0)
             {
                 ModelState.AddModelError($"Lines[{i}].Quantity", "Adet sıfırdan büyük olmalıdır.");
+            }
+
+            /* Birim fiyat girilmemişse çıkan şubenin ortalama maliyeti yazılır. */
+            if (line.UnitPrice == 0 && line.StockId > 0 && vm.OutWorkPlaceId.HasValue)
+            {
+                var cost = await GetOutUnitCostAsync(line.StockId, vm.OutWorkPlaceId.Value, vm.VoucherDate, vm.RecId);
+                line.UnitPrice = Math.Round(cost.UnitCost, 10, MidpointRounding.AwayFromZero);
             }
 
             if (line.UnitPrice < 0)

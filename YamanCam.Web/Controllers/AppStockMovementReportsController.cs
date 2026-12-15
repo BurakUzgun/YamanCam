@@ -41,7 +41,8 @@ public class AppStockMovementReportsController : Controller
         int? workPlaceId,
         int? stockGroupId,
         int? stockId,
-        string? transactionType)
+        string? transactionType,
+        bool summary = false)
     {
         var denied = await EnsureAdmin();
         if (denied is not null)
@@ -120,6 +121,7 @@ public class AppStockMovementReportsController : Controller
             StockGroupId = stockGroupId,
             StockId = stockId,
             TransactionType = transactionType,
+            Summary = summary,
             StockOptions = stocks
                 .Where(x => x.IsActive != false || x.RecId == stockId)
                 .Select(x => new SelectListItem($"{x.StockCode} - {x.StockName}", x.RecId.ToString(CultureInfo.InvariantCulture)))

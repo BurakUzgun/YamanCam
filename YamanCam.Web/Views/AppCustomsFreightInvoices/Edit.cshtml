@@ -143,6 +143,10 @@
                         <div class="col-12 d-flex flex-wrap gap-2 mt-2">
                             <button type="submit" class="btn btn-primary">Kaydet</button>
                             <a asp-action="Index" class="btn btn-outline-secondary">Vazgeç</a>
+                @if (Model.RecId > 0)
+                {
+                    <a asp-controller="AppDocumentPrints" asp-action="Index" asp-route-type="nakliye" asp-route-id="@Model.RecId" target="_blank" class="btn btn-outline-dark">Yazdır</a>
+                }
                         </div>
                     </div>
                 </div>

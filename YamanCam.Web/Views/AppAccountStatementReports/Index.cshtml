@@ -1,0 +1,282 @@
+@using System.Globalization
+@using YamanCam.Web.Services
+@model YamanCam.Web.Models.AppAccountStatementReportViewModel
+@{
+    ViewData["Title"] = "Cari Extre";
+    var kusurat = ViewData["Kusurat"] as IReadOnlyDictionary<string, int>;
+    var tutarFormat = NumberFormatHelper.Format(NumberFormatHelper.Get(kusurat, "Cari Extre Tutar", 2));
+    string Bal(decimal value) => value == 0
+        ? 0m.ToString(tutarFormat, CultureInfo.InvariantCulture)
+        : $"{Math.Abs(value).ToString(tutarFormat, CultureInfo.InvariantCulture)} {(value > 0 ? "B" : "A")}";
+    string Id(int? value) => value?.ToString(CultureInfo.InvariantCulture) ?? string.Empty;
+    var isRange = !Model.AccountId.HasValue;
+    var dovizFormat = NumberFormatHelper.Format(NumberFormatHelper.Get(kusurat, "Cari Extre Döviz Tutar", 2));
+    string Amt(decimal value) => value.ToString(tutarFormat, CultureInfo.InvariantCulture);
+    string Fx(decimal value) => value.ToString(dovizFormat, CultureInfo.InvariantCulture);
+}
+
+<div class="card border-0 shadow-sm mb-3">
+    <div class="card-body">
+        <div class="d-flex justify-content-between align-items-start mb-3">
+            <div>
+                <h1 class="h4 mb-1">Cari Extre</h1>
+                <p class="text-muted small mb-0 no-print">
+                    Tek bir cari için <strong>Cari Adı</strong>, birden çok cari için <strong>Cari Başlangıç / Cari Bitiş</strong> aralığını seçin.
+                    Muhasebe fişleri ile birlikte alış, satış, iade ve gümrük-nakliye faturaları da listelenir.
+                </p>
+                <p class="small mb-0 print-only">
+                    Tarih: @Model.StartDate?.ToString("dd.MM.yyyy") - @Model.EndDate?.ToString("dd.MM.yyyy")
+                    &nbsp;|&nbsp; Şube: @(Model.WorkPlaceName ?? "Tümü")
+                    &nbsp;|&nbsp; @Model.ReportType
+                </p>
+            </div>
+            @if (Model.HasRun && Model.Statements.Count > 0)
+            {
+                <div class="d-flex gap-2 no-print">
+                    <button type="button" class="btn btn-outline-secondary btn-sm" onclick="window.print()">Yazdır / PDF</button>
+                    <a class="btn btn-outline-success btn-sm"
+                       asp-action="Export"
+                       asp-route-accountId="@Model.AccountId"
+                       asp-route-accountStartId="@Model.AccountStartId"
+                       asp-route-accountEndId="@Model.AccountEndId"
+                       asp-route-workPlaceId="@Model.WorkPlaceId"
+                       asp-route-startDate="@Model.StartDate?.ToString("yyyy-MM-dd")"
+                       asp-route-endDate="@Model.EndDate?.ToString("yyyy-MM-dd")"
+                       asp-route-reportType="@Model.ReportType">Excel</a>
+                </div>
+            }
+        </div>
+
+        <form method="get" asp-action="Index" class="row g-2 align-items-end no-print" id="statementReportForm">
+            <input type="hidden" name="run" value="true" />
+            <div class="col-md-2">
+                <label class="form-label" for="startDate">Başlangıç Tarihi</label>
+                <input type="date" id="startDate" name="startDate" class="form-control" value="@(Model.StartDate?.ToString("yyyy-MM-dd"))" />
+            </div>
+            <div class="col-md-2">
+                <label class="form-label" for="endDate">Bitiş Tarihi</label>
+                <input type="date" id="endDate" name="endDate" class="form-control" value="@(Model.EndDate?.ToString("yyyy-MM-dd"))" />
+            </div>
+            <div class="col-md-3">
+                <label class="form-label" for="workPlaceId">Şube Adı</label>
+                <select id="workPlaceId" name="workPlaceId" class="form-select">
+                    <option value="">Tümü</option>
+                    @foreach (var opt in Model.WorkPlaceOptions)
+                    {
+                        <option value="@opt.Value" selected="@(opt.Value == Id(Model.WorkPlaceId) ? "selected" : null)">@opt.Text</option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label" for="reportType">Rapor Türü</label>
+                <select id="reportType" name="reportType" class="form-select">
+                    @foreach (var type in YamanCam.Web.Models.AppAccountStatementReportTypes.All)
+                    {
+                        <option value="@type" selected="@(Model.ReportType == type ? "selected" : null)">@type</option>
+                    }
+                </select>
+            </div>
+            <div class="w-100"></div>
+            <div class="col-md-7">
+                <label class="form-label" for="accountId">Cari Adı</label>
+                <select id="accountId" name="accountId" class="form-select searchable-select">
+                    <option value="">Seçiniz (aralık kullanılır)</option>
+                    @foreach (var opt in Model.AccountOptions)
+                    {
+                        <option value="@opt.Value" selected="@(opt.Value == Id(Model.AccountId) ? "selected" : null)">@opt.Text</option>
+                    }
+                </select>
+            </div>
+            <div class="w-100"></div>
+            <div class="col-md-7">
+                <label class="form-label" for="accountStartId">Cari Başlangıç</label>
+                <select id="accountStartId" name="accountStartId" class="form-select searchable-select range-select">
+                    <option value="">Seçiniz (ilk hesap)</option>
+                    @foreach (var opt in Model.AccountOptions)
+                    {
+                        <option value="@opt.Value" selected="@(opt.Value == Id(Model.AccountStartId) ? "selected" : null)">@opt.Text</option>
+                    }
+                </select>
+            </div>
+            <div class="w-100"></div>
+            <div class="col-md-7">
+                <label class="form-label" for="accountEndId">Cari Bitiş</label>
+                <select id="accountEndId" name="accountEndId" class="form-select searchable-select range-select">
+                    <option value="">Seçiniz (son hesap)</option>
+                    @foreach (var opt in Model.AccountOptions)
+                    {
+                        <option value="@opt.Value" selected="@(opt.Value == Id(Model.AccountEndId) ? "selected" : null)">@opt.Text</option>
+                    }
+                </select>
+            </div>
+            <div class="w-100"></div>
+            <div class="col-md-4 d-flex gap-2 mt-3">
+                <button type="submit" class="btn btn-primary">Raporla</button>
+                <a asp-action="Index" class="btn btn-outline-secondary">Temizle</a>
+            </div>
+        </form>
+    </div>
+</div>
+
+@if (Model.HasRun)
+{
+    if (Model.Statements.Count == 0)
+    {
+        <div class="alert alert-info">Seçilen kriterlere uygun hareket bulunamadı.</div>
+    }
+    else
+    {
+        if (Model.IsSummary)
+        {
+            var summaryRows = Model.BuildSummaryRows();
+            <div class="card border-0 shadow-sm mb-3">
+                <div class="card-body">
+                    <h2 class="h6 mb-2">Cari Ekstre Özet</h2>
+                    <p class="text-muted small no-print">Eski rapordaki gibi yalnızca tarih aralığındaki hareketler toplanır (devir yok); Bakiye dönem içi Borç - Alacak farkıdır.</p>
+                    <div class="table-responsive">
+                        <table class="table table-sm align-middle mb-0">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Cari</th>
+                                    <th>Döviz</th>
+                                    <th class="text-end">Borç</th>
+                                    <th class="text-end">Alacak</th>
+                                    <th class="text-end">Bakiye</th>
+                                    <th class="text-end">D.Borç</th>
+                                    <th class="text-end">D.Alacak</th>
+                                    <th class="text-end">D.Bakiye</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @if (summaryRows.Count == 0)
+                                {
+                                    <tr><td colspan="8" class="text-center text-muted">Dönem içinde hareket yok.</td></tr>
+                                }
+                                @foreach (var branch in summaryRows.GroupBy(x => x.WorkPlaceName))
+                                {
+                                    <tr class="table-secondary"><td colspan="8" class="fw-semibold">Şube: @branch.Key</td></tr>
+                                    foreach (var r in branch)
+                                    {
+                                        <tr>
+                                            <td><span class="text-muted">@r.AccountCode</span> @r.AccountName</td>
+                                            <td>@r.CurrencyCode</td>
+                                            <td class="text-end">@Amt(r.Debit)</td>
+                                            <td class="text-end">@Amt(r.Credit)</td>
+                                            <td class="text-end">@Bal(r.Balance)</td>
+                                            <td class="text-end">@(r.IsTry ? "" : Fx(r.CurrencyDebit))</td>
+                                            <td class="text-end">@(r.IsTry ? "" : Fx(r.CurrencyCredit))</td>
+                                            <td class="text-end">@(r.IsTry ? "" : Fx(r.CurrencyBalance))</td>
+                                        </tr>
+                                    }
+                                    <tr class="fw-semibold table-light">
+                                        <td colspan="2">@branch.Key ŞUBESİ TOPLAMI</td>
+                                        <td class="text-end">@Amt(branch.Sum(x => x.Debit))</td>
+                                        <td class="text-end">@Amt(branch.Sum(x => x.Credit))</td>
+                                        <td class="text-end">@Bal(branch.Sum(x => x.Balance))</td>
+                                        <td colspan="3"></td>
+                                    </tr>
+                                }
+                            </tbody>
+                            @if (summaryRows.Count > 0)
+                            {
+                                <tfoot class="fw-bold">
+                                    <tr>
+                                        <td colspan="2">GENEL TOPLAM</td>
+                                        <td class="text-end">@Amt(summaryRows.Sum(x => x.Debit))</td>
+                                        <td class="text-end">@Amt(summaryRows.Sum(x => x.Credit))</td>
+                                        <td class="text-end">@Bal(summaryRows.Sum(x => x.Balance))</td>
+                                        <td colspan="3"></td>
+                                    </tr>
+                                </tfoot>
+                            }
+                        </table>
+                    </div>
+                </div>
+            </div>
+        }
+        else
+        {
+        if (isRange)
+        {
+            <div class="card border-0 shadow-sm mb-3">
+                <div class="card-body">
+                    <div class="d-flex flex-wrap gap-4">
+                        <div><span class="text-muted small">Cari Sayısı</span><div class="fw-semibold">@Model.Statements.Count</div></div>
+                        <div><span class="text-muted small">Toplam Devir</span><div class="fw-semibold">@Bal(Model.TotalOpening)</div></div>
+                        <div><span class="text-muted small">Toplam Borç</span><div class="fw-semibold">@Model.TotalDebit.ToString(tutarFormat, CultureInfo.InvariantCulture)</div></div>
+                        <div><span class="text-muted small">Toplam Alacak</span><div class="fw-semibold">@Model.TotalCredit.ToString(tutarFormat, CultureInfo.InvariantCulture)</div></div>
+                        <div><span class="text-muted small">Toplam Bakiye</span><div class="fw-semibold">@Bal(Model.TotalClosing)</div></div>
+                    </div>
+                </div>
+            </div>
+        }
+
+        ViewData["ShowAccountHeader"] = true;
+        foreach (var statement in Model.Statements)
+        {
+            <partial name="_AccountStatementBody" model="statement" view-data="ViewData" />
+        }
+
+        var branchTotals = Model.BuildBranchTotals();
+        if (branchTotals.Count > 0)
+        {
+            <div class="card border-0 shadow-sm mb-3">
+                <div class="card-body">
+                    <h2 class="h6 mb-2">Şube Toplamları (dönem hareketleri)</h2>
+                    <div class="table-responsive">
+                        <table class="table table-sm align-middle mb-0">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Şube</th>
+                                    <th>Döviz</th>
+                                    <th class="text-end">Borç</th>
+                                    <th class="text-end">Alacak</th>
+                                    <th class="text-end">Bakiye</th>
+                                    <th class="text-end">Döviz Bakiye</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var r in branchTotals)
+                                {
+                                    <tr>
+                                        <td>@r.WorkPlaceName ŞUBESİ TOPLAMI</td>
+                                        <td>@r.CurrencyCode</td>
+                                        <td class="text-end">@Amt(r.Debit)</td>
+                                        <td class="text-end">@Amt(r.Credit)</td>
+                                        <td class="text-end">@Bal(r.Balance)</td>
+                                        <td class="text-end">@(r.IsTry ? "" : Fx(r.CurrencyBalance))</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        }
+        }
+    }
+}
+
+@section Scripts {
+    <script src="~/js/account-statement.js" asp-append-version="true"></script>
+    <script>
+        (function () {
+            // Cari Adı seçiliyken aralık alanları devre dışı (eski ekrandaki gibi ya tek cari ya aralık).
+            var single = document.getElementById('accountId');
+            var rangeSelects = document.querySelectorAll('.range-select');
+            function sync() {
+                var hasSingle = !!single.value;
+                rangeSelects.forEach(function (el) {
+                    el.disabled = hasSingle;
+                    if (el.__searchable) el.__searchable.sync();
+                    var wrapper = el.closest('.col-md-7');
+                    if (wrapper) wrapper.classList.toggle('opacity-50', hasSingle);
+                });
+            }
+            single.addEventListener('change', sync);
+            // searchable-select DOMContentLoaded'da bağlanır; ilk senkronu ondan sonra yap.
+            window.addEventListener('load', sync);
+            sync();
+        })();
+    </script>
+}

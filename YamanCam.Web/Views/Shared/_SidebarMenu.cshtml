@@ -79,7 +79,10 @@
           {
             <li><a class="app-menu-link" asp-controller="AppStockGroups" asp-action="Index">Stok Gruplari</a></li>
           }
-          <li><a class="app-menu-link" href="#">Stok Ek Bilgiler</a></li>
+          @if (Allowed("AppStockExtraInfos"))
+          {
+            <li><a class="app-menu-link" asp-controller="AppStockExtraInfos" asp-action="Index">Stok Ek Bilgiler</a></li>
+          }
           @if (Allowed("AppStockUnits"))
           {
             <li><a class="app-menu-link" asp-controller="AppStockUnits" asp-action="Index">Stok Birimleri</a></li>
@@ -115,7 +118,10 @@
           {
             <li><a class="app-menu-link" asp-controller="AppStockCounts" asp-action="Index">Sayim Islemleri</a></li>
           }
-          <li><a class="app-menu-link" href="#">Yonetim Gideri Stok Dagitimi</a></li>
+          @if (Allowed("AppOverheadDistributions"))
+          {
+            <li><a class="app-menu-link" asp-controller="AppOverheadDistributions" asp-action="Index">Yonetim Gideri Stok Dagitimi</a></li>
+          }
           @if (Allowed("AppStockMerges"))
           {
             <li><a class="app-menu-link" asp-controller="AppStockMerges" asp-action="Index">Stoklari Birlestir</a></li>
@@ -214,8 +220,11 @@
           {
             <li><a class="app-menu-link" asp-controller="AppStockMovementReports" asp-action="Index">Stok Hareketleri</a></li>
           }
-          <li><a class="app-menu-link" href="#">Donem Sonu Raporu Birim</a></li>
-          <li><a class="app-menu-link" href="#">Donem Sonu Raporu Birim Eksiler</a></li>
+          @if (Allowed("AppPeriodEndUnitReports"))
+          {
+            <li><a class="app-menu-link" asp-controller="AppPeriodEndUnitReports" asp-action="Index">Donem Sonu Raporu Birim</a></li>
+            <li><a class="app-menu-link" asp-controller="AppPeriodEndUnitReports" asp-action="Index" asp-route-negativesOnly="true">Donem Sonu Raporu Birim Eksiler</a></li>
+          }
           @if (Allowed("AppProductionYieldReports"))
           {
             <li><a class="app-menu-link" asp-controller="AppProductionYieldReports" asp-action="Index">Uretim Randiman</a></li>
@@ -224,7 +233,10 @@
           {
             <li><a class="app-menu-link" asp-controller="AppProductionCostReports" asp-action="Index">Donem Sonu Birim Uretim Maliyet</a></li>
           }
-          <li><a class="app-menu-link" href="#">Donem Sonu Birim Uretim Maliyet Tumu</a></li>
+          @if (Allowed("AppProductionCostReports"))
+          {
+            <li><a class="app-menu-link" asp-controller="AppProductionCostReports" asp-action="Index" asp-route-reportType="Tümü">Donem Sonu Birim Uretim Maliyet Tumu</a></li>
+          }
         </ul>
       </li>
       <li class="app-menu-group">
@@ -248,9 +260,12 @@
               Muhasebe Fisleri
             </button>
             <ul class="collapse app-menu-sub" id="menuRaporMuhasebeFis">
-              <li><a class="app-menu-link" href="#">Mahsup Fisleri</a></li>
-              <li><a class="app-menu-link" href="#">Tahsilat Fisleri</a></li>
-              <li><a class="app-menu-link" href="#">Tediye Fisleri</a></li>
+              @if (Allowed("AppListReports"))
+              {
+                <li><a class="app-menu-link" asp-controller="AppListReports" asp-action="Index" asp-route-kind="mahsup">Mahsup Fisleri</a></li>
+                <li><a class="app-menu-link" asp-controller="AppListReports" asp-action="Index" asp-route-kind="tahsilat">Tahsilat Fisleri</a></li>
+                <li><a class="app-menu-link" asp-controller="AppListReports" asp-action="Index" asp-route-kind="tediye">Tediye Fisleri</a></li>
+              }
             </ul>
           </li>
           <li class="app-menu-group">
@@ -258,9 +273,12 @@
               Fatura Raporlari
             </button>
             <ul class="collapse app-menu-sub" id="menuRaporFatura">
-              <li><a class="app-menu-link" href="#">Alis Faturalari</a></li>
-              <li><a class="app-menu-link" href="#">Satis Faturalari</a></li>
-              <li><a class="app-menu-link" href="#">Gumruk Nakliye Faturalari</a></li>
+              @if (Allowed("AppListReports"))
+              {
+                <li><a class="app-menu-link" asp-controller="AppListReports" asp-action="Index" asp-route-kind="alis">Alis Faturalari</a></li>
+                <li><a class="app-menu-link" asp-controller="AppListReports" asp-action="Index" asp-route-kind="satis">Satis Faturalari</a></li>
+                <li><a class="app-menu-link" asp-controller="AppListReports" asp-action="Index" asp-route-kind="nakliye">Gumruk Nakliye Faturalari</a></li>
+              }
             </ul>
           </li>
         </ul>

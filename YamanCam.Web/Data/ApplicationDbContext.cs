@@ -22,6 +22,7 @@ public class ApplicationDbContext : DbContext
     public DbSet<AppSetting> AppSettings => Set<AppSetting>();
     public DbSet<AppStockGroup> AppStockGroups => Set<AppStockGroup>();
     public DbSet<AppStockUnit> AppStockUnits => Set<AppStockUnit>();
+    public DbSet<AppStockExtraInfo> AppStockExtraInfos => Set<AppStockExtraInfo>();
     public DbSet<AppStock> AppStocks => Set<AppStock>();
     public DbSet<AppJournalVoucher> AppJournalVouchers => Set<AppJournalVoucher>();
     public DbSet<AppJournalVoucherLine> AppJournalVoucherLines => Set<AppJournalVoucherLine>();
@@ -47,5 +48,8 @@ public class ApplicationDbContext : DbContext
     public DbSet<AppCurrencyValuation> AppCurrencyValuations => Set<AppCurrencyValuation>();
     public DbSet<AppCurrencyValuationRate> AppCurrencyValuationRates => Set<AppCurrencyValuationRate>();
     public DbSet<AppStockMerge> AppStockMerges => Set<AppStockMerge>();
+    public DbSet<AppStockMergeLine> AppStockMergeLines => Set<AppStockMergeLine>();
+    public DbSet<AppOverheadDistribution> AppOverheadDistributions => Set<AppOverheadDistribution>();
+    public DbSet<AppOverheadDistributionLine> AppOverheadDistributionLines => Set<AppOverheadDistributionLine>();
     public DbSet<AppProductionDefinition> AppProductionDefinitions => Set<AppProductionDefinition>();
 }

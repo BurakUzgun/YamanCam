@@ -40,8 +40,18 @@
                 </select>
             </div>
             <div class="col-md-2">
-                <label asp-for="CodePrefix" class="form-label">Hesap Kodu</label>
-                <input asp-for="CodePrefix" class="form-control" placeholder="Örn. 320" />
+                <label asp-for="WorkPlaceId" class="form-label">Şube</label>
+                <select asp-for="WorkPlaceId" asp-items="Model.WorkPlaceOptions" class="form-select">
+                    <option value="">Tümü</option>
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label asp-for="CodeFrom" class="form-label">Hesap Kodu Başlangıç</label>
+                <input asp-for="CodeFrom" class="form-control" placeholder="Örn. 100" />
+            </div>
+            <div class="col-md-2">
+                <label asp-for="CodeTo" class="form-label">Hesap Kodu Bitiş</label>
+                <input asp-for="CodeTo" class="form-control" placeholder="Örn. 399" title="Bitiş kodunun alt hesapları da dahildir" />
             </div>
             <div class="col-md-2">
                 <div class="form-check">
@@ -120,6 +130,7 @@
                                     <td class="text-end text-nowrap">
                                         <a asp-controller="AppAccountStatementReports" asp-action="Index"
                                            asp-route-accountId="@row.AccountId"
+                                           asp-route-workPlaceId="@Model.WorkPlaceId"
                                            asp-route-startDate="@Model.StartDate.ToString("yyyy-MM-dd")"
                                            asp-route-endDate="@Model.EndDate.ToString("yyyy-MM-dd")"
                                            class="btn btn-sm btn-outline-secondary">Extre</a>

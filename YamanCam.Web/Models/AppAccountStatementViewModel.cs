@@ -58,11 +58,106 @@ public class AppAccountStatementViewModel
     public decimal ClosingCurrencyBalance { get; set; }
 
     public IReadOnlyList<AppAccountStatementItemViewModel> Items { get; set; } = Array.Empty<AppAccountStatementItemViewModel>();
+}
+
+/// <summary>Raporlar > Cari Raporlar > Cari Extre ekranı.</summary>
+public class AppAccountStatementReportViewModel
+{
+    public DateTime? StartDate { get; set; }
+    public DateTime? EndDate { get; set; }
+    public int? WorkPlaceId { get; set; }
+    public string? WorkPlaceName { get; set; }
+
+    /// <summary>Cari Adı: tek hesap seçimi. Seçilirse aralık alanları dikkate alınmaz.</summary>
+    public int? AccountId { get; set; }
+
+    /// <summary>Cari Başlangıç / Cari Bitiş: hesap kodu aralığı.</summary>
+    public int? AccountStartId { get; set; }
+    public int? AccountEndId { get; set; }
+
+    /// <summary>Rapor çalıştırıldı mı (filtre formu gönderildi mi).</summary>
+    public bool HasRun { get; set; }
+
+    /// <summary>Rapor Türü: Cari Ekstre Detay / Cari Ekstre Özet (eski CariEkstre.fr3).</summary>
+    public string ReportType { get; set; } = AppAccountStatementReportTypes.Detail;
+
+    public bool IsSummary => ReportType == AppAccountStatementReportTypes.Summary;
+
+    public List<AppAccountStatementViewModel> Statements { get; set; } = new();
+
+    public decimal TotalOpening => Statements.Sum(x => x.OpeningBalance);
+    public decimal TotalDebit => Statements.Sum(x => x.TotalDebit);
+    public decimal TotalCredit => Statements.Sum(x => x.TotalCredit);
+    public decimal TotalClosing => Statements.Sum(x => x.ClosingBalance);
+
+    public List<SelectListItem> AccountOptions { get; set; } = new();
+    public List<SelectListItem> WorkPlaceOptions { get; set; } = new();
 
     /// <summary>
-    /// true: Raporlar > Cari Extre ekranından açıldı (hesap seçimi formda).
-    /// false: Hesap Planı listesindeki Extre butonundan açıldı.
+    /// Dönem hareketlerinin şube + hesap + döviz başına toplamı (Özet türü). Eski rapordaki
+    /// gibi devir içermez; Bakiye dönem içi Borç - Alacak farkıdır.
     /// </summary>
-    public bool IsReportMode { get; set; }
-    public List<SelectListItem> AccountOptions { get; set; } = new();
+    public List<AppAccountStatementSummaryRow> BuildSummaryRows() =>
+        Statements
+            .SelectMany(s => s.Items.Select(i => new { s, i }))
+            .GroupBy(x => new
+            {
+                WorkPlace = x.i.WorkPlaceName ?? "-",
+                x.s.AccountCode,
+                x.s.AccountName,
+                Currency = string.IsNullOrWhiteSpace(x.i.CurrencyCode) ? "TRY" : x.i.CurrencyCode.Trim().ToUpperInvariant()
+            })
+            .Select(g => new AppAccountStatementSummaryRow
+            {
+                WorkPlaceName = g.Key.WorkPlace,
+                AccountCode = g.Key.AccountCode,
+                AccountName = g.Key.AccountName,
+                CurrencyCode = g.Key.Currency,
+                Debit = g.Sum(x => x.i.DebitAmount),
+                Credit = g.Sum(x => x.i.CreditAmount),
+                CurrencyDebit = g.Sum(x => x.i.CurrencyDebitAmount),
+                CurrencyCredit = g.Sum(x => x.i.CurrencyCreditAmount)
+            })
+            .OrderBy(x => x.WorkPlaceName, StringComparer.CurrentCulture)
+            .ThenBy(x => x.AccountCode, StringComparer.Ordinal)
+            .ThenBy(x => x.CurrencyCode, StringComparer.Ordinal)
+            .ToList();
+
+    /// <summary>Dönem hareketlerinin şube (ve döviz) bazında ara toplamları.</summary>
+    public List<AppAccountStatementSummaryRow> BuildBranchTotals() =>
+        BuildSummaryRows()
+            .GroupBy(x => new { x.WorkPlaceName, x.CurrencyCode })
+            .Select(g => new AppAccountStatementSummaryRow
+            {
+                WorkPlaceName = g.Key.WorkPlaceName,
+                CurrencyCode = g.Key.CurrencyCode,
+                Debit = g.Sum(x => x.Debit),
+                Credit = g.Sum(x => x.Credit),
+                CurrencyDebit = g.Sum(x => x.CurrencyDebit),
+                CurrencyCredit = g.Sum(x => x.CurrencyCredit)
+            })
+            .ToList();
+}
+
+public static class AppAccountStatementReportTypes
+{
+    public const string Detail = "Cari Ekstre Detay";
+    public const string Summary = "Cari Ekstre Özet";
+
+    public static readonly string[] All = { Detail, Summary };
+}
+
+public class AppAccountStatementSummaryRow
+{
+    public string WorkPlaceName { get; set; } = "-";
+    public string AccountCode { get; set; } = string.Empty;
+    public string AccountName { get; set; } = string.Empty;
+    public string CurrencyCode { get; set; } = "TRY";
+    public decimal Debit { get; set; }
+    public decimal Credit { get; set; }
+    public decimal Balance => Debit - Credit;
+    public decimal CurrencyDebit { get; set; }
+    public decimal CurrencyCredit { get; set; }
+    public decimal CurrencyBalance => CurrencyDebit - CurrencyCredit;
+    public bool IsTry => CurrencyCode == "TRY" || CurrencyCode == "TL";
 }

@@ -10,6 +10,7 @@ public class AppPurchaseInvoiceListItemViewModel
     public string? WorkPlaceName { get; set; }
     public string? AccountName { get; set; }
     public string? Description { get; set; }
+    public string? SpecialCode { get; set; }
     public string CurrencyCode { get; set; } = "TRY";
     public decimal ExchangeRate { get; set; }
     public decimal TotalAmount { get; set; }

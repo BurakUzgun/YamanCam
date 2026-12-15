@@ -19,6 +19,13 @@ public static class NumberFormatHelper
 
     public static string Format(int decimals) => "N" + Math.Max(0, decimals);
 
+    /// <summary>
+    /// En fazla <paramref name="decimals"/> hane gösterir, sondaki sıfırları atar
+    /// (oran/ağırlık gibi değerler için: 18 → "18", 0,125 → "0,125").
+    /// </summary>
+    public static string FormatTrimmed(int decimals) =>
+        decimals <= 0 ? "#,##0" : "#,##0." + new string('#', Math.Min(decimals, 10));
+
     public static string Step(int decimals)
     {
         if (decimals <= 0)

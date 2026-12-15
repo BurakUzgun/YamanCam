@@ -1,0 +1,138 @@
+@using System.Globalization
+@using YamanCam.Web.Services
+@model YamanCam.Web.Models.AppPeriodEndUnitReportViewModel
+@{
+    var title = Model.NegativesOnly ? "Dönem Sonu Raporu Birim Eksiler" : "Dönem Sonu Raporu Birim";
+    ViewData["Title"] = title;
+    var kusurat = ViewData["Kusurat"] as IReadOnlyDictionary<string, int>;
+    int Dec(string key, int defaultValue) => NumberFormatHelper.Get(kusurat, key, defaultValue);
+    var adetFormat = NumberFormatHelper.Format(Dec("Dönem Sonu Raporu Birim Adet", 2));
+    var kgFormat = NumberFormatHelper.Format(Dec("Dönem Sonu Raporu Birim KG", 2));
+    string A(decimal v) => v.ToString(adetFormat, CultureInfo.InvariantCulture);
+    string K(decimal v) => v.ToString(kgFormat, CultureInfo.InvariantCulture);
+    var branches = Model.Rows.GroupBy(x => x.WorkPlaceName).ToList();
+}
+
+<div class="card border-0 shadow-sm mb-3">
+    <div class="card-body">
+        <div class="d-flex justify-content-between align-items-start mb-3">
+            <div>
+                <h1 class="h4 mb-1">@title</h1>
+                <p class="text-muted mb-0 no-print">Şube + stok başına adet ve KG: Önceki Zaman Devir + Aktif Zaman Üretim + Satış + Transfer = Bakiye. Eski rapordaki gibi dönem içindeki açılış, çıkış, sayım ve birleştirme fişleri bakiyeye girmez.</p>
+                <p class="small mb-0 print-only">Tarih: @Model.StartDate.ToString("dd.MM.yyyy") - @Model.EndDate.ToString("dd.MM.yyyy")</p>
+            </div>
+            <button type="button" class="btn btn-outline-secondary btn-sm no-print" onclick="window.print()">Yazdır / PDF</button>
+        </div>
+
+        <form method="get" class="row g-2 align-items-end no-print">
+            <input type="hidden" name="run" value="true" />
+            <input type="hidden" name="negativesOnly" value="@(Model.NegativesOnly ? "true" : "false")" />
+            <div class="col-md-2">
+                <label asp-for="StartDate" class="form-label">Başlangıç Tarihi</label>
+                <input asp-for="StartDate" type="date" class="form-control" asp-format="{0:yyyy-MM-dd}" />
+            </div>
+            <div class="col-md-2">
+                <label asp-for="EndDate" class="form-label">Bitiş Tarihi</label>
+                <input asp-for="EndDate" type="date" class="form-control" asp-format="{0:yyyy-MM-dd}" />
+            </div>
+            <div class="col-md-2">
+                <label asp-for="WorkPlaceId" class="form-label">Şube</label>
+                <select asp-for="WorkPlaceId" asp-items="Model.WorkPlaceOptions" class="form-select">
+                    <option value="">Tümü</option>
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label asp-for="StockGroupId" class="form-label">Stok Grubu</label>
+                <select asp-for="StockGroupId" asp-items="Model.StockGroupOptions" class="form-select">
+                    <option value="">Tümü</option>
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label asp-for="StockType" class="form-label">Stok Türü</label>
+                <input asp-for="StockType" class="form-control" placeholder="Boş = tümü" />
+            </div>
+            <div class="col-md-2 d-flex gap-2">
+                <button type="submit" class="btn btn-primary">Listele</button>
+                <a asp-action="Index" asp-route-negativesOnly="@Model.NegativesOnly" class="btn btn-outline-secondary">Temizle</a>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="card border-0 shadow-sm">
+    <div class="card-body">
+        <div class="table-responsive">
+            <table class="table table-sm table-hover align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th rowspan="2">Stok</th>
+                        <th rowspan="2">Birim</th>
+                        <th colspan="5" class="text-center">Adet</th>
+                        <th colspan="5" class="text-center">KG</th>
+                    </tr>
+                    <tr>
+                        <th class="text-end">Devir</th>
+                        <th class="text-end">Üretim</th>
+                        <th class="text-end">Satış</th>
+                        <th class="text-end">Transfer</th>
+                        <th class="text-end">Bakiye</th>
+                        <th class="text-end">Devir</th>
+                        <th class="text-end">Üretim</th>
+                        <th class="text-end">Satış</th>
+                        <th class="text-end">Transfer</th>
+                        <th class="text-end">Bakiye</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (Model.Rows.Count == 0)
+                    {
+                        <tr><td colspan="12" class="text-center text-muted">Kayıt bulunamadı.</td></tr>
+                    }
+                    @foreach (var branch in branches)
+                    {
+                        <tr class="table-secondary"><td colspan="12" class="fw-semibold">Şube: @branch.Key</td></tr>
+                        foreach (var r in branch)
+                        {
+                            <tr class="@(r.BalanceKg < 0 ? "text-danger" : "")">
+                                <td><span class="text-muted">@r.StockCode</span> @r.StockName</td>
+                                <td>@r.UnitCode</td>
+                                <td class="text-end">@A(r.OpeningQuantity)</td>
+                                <td class="text-end">@A(r.ProductionQuantity)</td>
+                                <td class="text-end">@A(r.SalesQuantity)</td>
+                                <td class="text-end">@A(r.TransferQuantity)</td>
+                                <td class="text-end fw-semibold">@A(r.BalanceQuantity)</td>
+                                <td class="text-end">@K(r.OpeningKg)</td>
+                                <td class="text-end">@K(r.ProductionKg)</td>
+                                <td class="text-end">@K(r.SalesKg)</td>
+                                <td class="text-end">@K(r.TransferKg)</td>
+                                <td class="text-end fw-semibold">@K(r.BalanceKg)</td>
+                            </tr>
+                        }
+                        <tr class="fw-semibold table-light">
+                            <td colspan="7">@branch.Key ŞUBESİ TOPLAMI</td>
+                            <td class="text-end">@K(branch.Sum(x => x.OpeningKg))</td>
+                            <td class="text-end">@K(branch.Sum(x => x.ProductionKg))</td>
+                            <td class="text-end">@K(branch.Sum(x => x.SalesKg))</td>
+                            <td class="text-end">@K(branch.Sum(x => x.TransferKg))</td>
+                            <td class="text-end">@K(branch.Sum(x => x.BalanceKg))</td>
+                        </tr>
+                    }
+                </tbody>
+                @if (Model.Rows.Count > 0)
+                {
+                    <tfoot class="fw-bold">
+                        <tr>
+                            <td colspan="7">GENEL TOPLAM (KG)</td>
+                            <td class="text-end">@K(Model.Rows.Sum(x => x.OpeningKg))</td>
+                            <td class="text-end">@K(Model.Rows.Sum(x => x.ProductionKg))</td>
+                            <td class="text-end">@K(Model.Rows.Sum(x => x.SalesKg))</td>
+                            <td class="text-end">@K(Model.Rows.Sum(x => x.TransferKg))</td>
+                            <td class="text-end">@K(Model.Rows.Sum(x => x.BalanceKg))</td>
+                        </tr>
+                    </tfoot>
+                }
+            </table>
+        </div>
+        <p class="small text-muted mt-2 mb-0">KG = miktar × stok kartındaki Üretim Ağırlığı (ağırlık girilmemişse 1). Satış ve üretimde kullanılan çıkışlar eksi işaretlidir.</p>
+    </div>
+</div>

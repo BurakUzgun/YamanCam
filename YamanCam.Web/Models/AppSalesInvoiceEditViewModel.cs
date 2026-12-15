@@ -37,6 +37,10 @@ public class AppSalesInvoiceEditViewModel
     [Display(Name = "Açıklama")]
     public string? Description { get; set; }
 
+    [StringLength(50)]
+    [Display(Name = "Özel Kod")]
+    public string? SpecialCode { get; set; }
+
     [Required(ErrorMessage = "Döviz seçimi zorunludur.")]
     [Display(Name = "Döviz")]
     public string CurrencyCode { get; set; } = "TRY";
@@ -46,6 +50,12 @@ public class AppSalesInvoiceEditViewModel
 
     [Display(Name = "Mal Bedeli (Döviz)")]
     public decimal NetAmount { get; set; }
+
+    [Display(Name = "İndirim (Döviz)")]
+    public decimal DiscountAmount { get; set; }
+
+    [Display(Name = "İndirim (TL)")]
+    public decimal DiscountAmountTRY { get; set; }
 
     [Display(Name = "KDV (Döviz)")]
     public decimal VatAmount { get; set; }
@@ -84,6 +94,7 @@ public class AppSalesInvoiceEditViewModel
     public IReadOnlyList<SelectListItem> WorkPlaceOptions { get; set; } = Array.Empty<SelectListItem>();
     public IReadOnlyList<SelectListItem> AccountOptions { get; set; } = Array.Empty<SelectListItem>();
     public IReadOnlyList<SelectListItem> StockOptions { get; set; } = Array.Empty<SelectListItem>();
+    public IReadOnlyList<SelectListItem> StockUnitOptions { get; set; } = Array.Empty<SelectListItem>();
     public IReadOnlyList<SelectListItem> WithholdingDefinitionOptions { get; set; } = Array.Empty<SelectListItem>();
 }
 
@@ -96,6 +107,9 @@ public class AppSalesInvoiceLineEditViewModel
     [Display(Name = "Malzeme")]
     public int StockId { get; set; }
 
+    [Display(Name = "Birim")]
+    public int? StockUnitId { get; set; }
+
     [StringLength(500)]
     [Display(Name = "Açıklama")]
     public string? Description { get; set; }
@@ -105,6 +119,11 @@ public class AppSalesInvoiceLineEditViewModel
 
     [Display(Name = "Birim Fiyat")]
     public decimal UnitPrice { get; set; }
+
+    [Display(Name = "İndirim %")]
+    public decimal DiscountRate { get; set; }
+
+    public decimal DiscountAmount { get; set; }
 
     [Display(Name = "KDV %")]
     public decimal VatRate { get; set; }

@@ -3,28 +3,43 @@
 @using YamanCam.Web.Services
 @model YamanCam.Web.Models.AppProductionCostReportViewModel
 @{
-    ViewData["Title"] = "Dönem Sonu Birim Üretim Maliyet";
+    var isAll = Model.ReportType == AppProductionCostReportTypes.All;
+    var title = isAll ? "Dönem Sonu Birim Üretim Maliyet Tümü" : "Dönem Sonu Birim Üretim Maliyet";
+    ViewData["Title"] = title;
     var kusurat = ViewData["Kusurat"] as IReadOnlyDictionary<string, int>;
     int Dec(string key, int defaultValue) => NumberFormatHelper.Get(kusurat, key, defaultValue);
     var miktarFormat = NumberFormatHelper.Format(Dec("Üretim Maliyet Raporu Miktar", 2));
+    var kgFormat = NumberFormatHelper.Format(Dec("Üretim Maliyet Raporu KG", 2));
     var tutarFormat = NumberFormatHelper.Format(Dec("Üretim Maliyet Raporu Tutar", 2));
     var birimFormat = NumberFormatHelper.Format(Dec("Üretim Maliyet Raporu Birim Maliyet", 4));
+    var oranFormat = NumberFormatHelper.Format(Dec("Üretim Maliyet Raporu Oran", 2));
     string Qty(decimal value) => value.ToString(miktarFormat, CultureInfo.InvariantCulture);
+    string Kg(decimal value) => value.ToString(kgFormat, CultureInfo.InvariantCulture);
     string Amt(decimal value) => value.ToString(tutarFormat, CultureInfo.InvariantCulture);
     string Unit(decimal? value) => value.HasValue ? value.Value.ToString(birimFormat, CultureInfo.InvariantCulture) : "-";
-    var totalUnit = Model.TotalProducedQuantity == 0 ? (decimal?)null : Model.TotalCost / Model.TotalProducedQuantity;
+    var types = AppProductionExpenseTypes.Items;
+    var hasPosted = Model.Lines.Any(x => x.PostedOverhead != 0);
 }
 
 <div class="card border-0 shadow-sm mb-3">
     <div class="card-body">
         <div class="d-flex justify-content-between align-items-start mb-3">
             <div>
-                <h1 class="h4 mb-1">Dönem Sonu Birim Üretim Maliyet</h1>
-                <p class="text-muted mb-0">Üretim fişlerindeki hammadde sarfı ile üretim gider hesaplarının dağıtımından mamul bazında birim maliyet (mamul maliyet tablosu).</p>
+                <h1 class="h4 mb-1">@title</h1>
+                <p class="text-muted mb-0 no-print">
+                    Giderler, Hesap Planı'nda <strong>Özel Kod</strong>'u Maliyet1 (İşçilik), Maliyet2 (Enerji), Maliyet3 (Su),
+                    Maliyet4 (Genel Üretim), Maliyet5 (Amortisman) olan hesapların seçilen şubedeki dönem içi <strong>borç</strong> toplamıdır;
+                    üretim satırlarına KG payına göre dağıtılır (KG = hammadde miktarı × hammaddenin Üretim Ağırlığı, yoksa 1).
+                </p>
+                <p class="small mb-0 print-only">Şube: @Model.WorkPlaceName &nbsp;|&nbsp; Tarih: @Model.StartDate.ToString("dd.MM.yyyy") - @Model.EndDate.ToString("dd.MM.yyyy")</p>
             </div>
+            @if (Model.HasRun)
+            {
+                <button type="button" class="btn btn-outline-secondary btn-sm no-print" onclick="window.print()">Yazdır / PDF</button>
+            }
         </div>
 
-        <form method="get" class="row g-2 align-items-end">
+        <form method="get" class="row g-2 align-items-end no-print">
             <div class="col-md-2">
                 <label asp-for="StartDate" class="form-label">Başlangıç Tarihi</label>
                 <input asp-for="StartDate" type="date" class="form-control" asp-format="{0:yyyy-MM-dd}" />
@@ -33,147 +48,208 @@
                 <label asp-for="EndDate" class="form-label">Bitiş Tarihi</label>
                 <input asp-for="EndDate" type="date" class="form-control" asp-format="{0:yyyy-MM-dd}" />
             </div>
-            <div class="col-md-2">
+            <div class="col-md-3">
                 <label asp-for="WorkPlaceId" class="form-label">Şube</label>
-                <select asp-for="WorkPlaceId" asp-items="Model.WorkPlaceOptions" class="form-select">
-                    <option value="">Tümü</option>
+                <select asp-for="WorkPlaceId" asp-items="Model.WorkPlaceOptions" class="form-select" required>
+                    <option value="">Seçiniz</option>
                 </select>
             </div>
             <div class="col-md-2">
-                <label asp-for="ExpenseAccountCodes" class="form-label">Gider Hesapları</label>
-                <input asp-for="ExpenseAccountCodes" class="form-control" placeholder="720,730" title="Virgülle ayrılmış hesap kodu önekleri" />
-            </div>
-            <div class="col-md-2">
-                <label asp-for="DistributionKey" class="form-label">Dağıtım Anahtarı</label>
-                <select asp-for="DistributionKey" class="form-select">
-                    @foreach (var key in AppProductionCostKeys.All)
+                <label asp-for="ReportType" class="form-label">Rapor Türü</label>
+                <select asp-for="ReportType" class="form-select">
+                    @foreach (var type in AppProductionCostReportTypes.Types)
                     {
-                        <option value="@key" selected="@(Model.DistributionKey == key ? "selected" : null)">@key</option>
+                        <option value="@type" selected="@(Model.ReportType == type ? "selected" : null)">@type</option>
                     }
                 </select>
             </div>
-            <div class="col-md-2 d-flex gap-2">
+            <div class="col-md-3 d-flex gap-2">
                 <button type="submit" class="btn btn-primary">Listele</button>
-                <a asp-action="Index" class="btn btn-outline-secondary">Temizle</a>
+                <a asp-action="Index" asp-route-reportType="@Model.ReportType" class="btn btn-outline-secondary">Temizle</a>
             </div>
         </form>
     </div>
 </div>
 
-<div class="row g-3">
-    <div class="col-xl-4">
-        <div class="card border-0 shadow-sm h-100">
-            <div class="card-body">
-                <h2 class="h6 mb-2">Üretim Giderleri</h2>
-                <div class="table-responsive border rounded">
-                    <table class="table table-sm align-middle mb-0">
-                        <thead class="table-light">
-                            <tr>
-                                <th>Hesap</th>
-                                <th class="text-end">Tutar</th>
-                            </tr>
-                        </thead>
+@if (!Model.HasRun)
+{
+    <div class="alert alert-info">Rapor şube bazında hesaplanır; şube seçip Listele'ye basın.</div>
+}
+else
+{
+    <div class="row g-3">
+        <div class="col-xl-3">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-body">
+                    <h2 class="h6 mb-2">Giderler (@Model.WorkPlaceName)</h2>
+                    <table class="table table-sm align-middle mb-2">
                         <tbody>
-                            @if (Model.Expenses.Count == 0)
+                            @for (var i = 0; i < types.Length; i++)
                             {
                                 <tr>
-                                    <td colspan="2" class="text-center text-muted">Bu hesaplarda dönem içi gider bulunamadı.</td>
-                                </tr>
-                            }
-                            @foreach (var expense in Model.Expenses)
-                            {
-                                <tr>
-                                    <td>
-                                        <a asp-controller="AppAccountStatementReports" asp-action="Index"
-                                           asp-route-accountId="@expense.AccountId"
-                                           asp-route-startDate="@Model.StartDate.ToString("yyyy-MM-dd")"
-                                           asp-route-endDate="@Model.EndDate.ToString("yyyy-MM-dd")">@expense.AccountCode</a>
-                                        - @expense.AccountName
-                                    </td>
-                                    <td class="text-end">@Amt(expense.Amount)</td>
+                                    <td>@types[i].Name <span class="text-muted small">(@types[i].Code)</span></td>
+                                    <td class="text-end">@Amt(Model.ExpenseTotals[i])</td>
                                 </tr>
                             }
                         </tbody>
                         <tfoot>
                             <tr class="table-light fw-semibold">
-                                <td class="text-end">Dağıtılacak Toplam</td>
+                                <td>Toplam</td>
                                 <td class="text-end">@Amt(Model.TotalExpense)</td>
                             </tr>
+                            @if (Model.ExcludedDistributedExpense != 0)
+                            {
+                                <tr class="text-muted small">
+                                    <td>Yönetim Gideri Dağıtımı ile stoğa yazılmış (hariç)</td>
+                                    <td class="text-end">@Amt(Model.ExcludedDistributedExpense)</td>
+                                </tr>
+                            }
                         </tfoot>
                     </table>
+                    @if (Model.Expenses.Count == 0)
+                    {
+                        <p class="small text-muted mb-0">Özel Kod'u Maliyet1..Maliyet5 olan hesaplarda bu şube ve dönem için borç bulunamadı.</p>
+                    }
+                    else
+                    {
+                        <details class="small no-print">
+                            <summary>Hesap dökümü (@Model.Expenses.Count)</summary>
+                            <ul class="list-unstyled mb-0 mt-1">
+                                @foreach (var e in Model.Expenses)
+                                {
+                                    <li>
+                                        <a asp-controller="AppAccountStatementReports" asp-action="Index"
+                                           asp-route-accountId="@e.AccountId"
+                                           asp-route-workPlaceId="@Model.WorkPlaceId"
+                                           asp-route-startDate="@Model.StartDate.ToString("yyyy-MM-dd")"
+                                           asp-route-endDate="@Model.EndDate.ToString("yyyy-MM-dd")">@e.AccountCode</a>
+                                        @e.AccountName (@e.ExpenseType): @Amt(e.Amount)
+                                    </li>
+                                }
+                            </ul>
+                        </details>
+                    }
+                    <p class="small text-muted mt-2 mb-0">Toplam üretim KG: @Kg(Model.TotalWeight)</p>
                 </div>
-                <p class="small text-muted mt-2 mb-0">Hesapların dönem içi net borç bakiyesidir (muhasebe fişleri ve faturalar). Hesap koduna tıklayarak ekstresini açabilirsiniz.</p>
             </div>
         </div>
-    </div>
 
-    <div class="col-xl-8">
-        <div class="card border-0 shadow-sm h-100">
-            <div class="card-body">
-                <h2 class="h6 mb-2">Mamul Maliyetleri</h2>
-                <div class="table-responsive border rounded">
-                    <table class="table table-sm table-hover align-middle mb-0">
-                        <thead class="table-light">
-                            <tr>
-                                <th>Mamul</th>
-                                <th class="text-end">Sarf Edilen Hammadde</th>
-                                <th class="text-end">Hammadde Maliyeti</th>
-                                <th class="text-end">Üretilen</th>
-                                <th class="text-end">Pay %</th>
-                                <th class="text-end">Gider Payı</th>
-                                <th class="text-end">Toplam Maliyet</th>
-                                <th class="text-end">Hammadde Birim</th>
-                                <th class="text-end">Gider Birim</th>
-                                <th class="text-end">Birim Maliyet</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @if (Model.Rows.Count == 0)
-                            {
+        <div class="col-xl-9">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-body">
+                    <h2 class="h6 mb-2">Üretim Satırları</h2>
+                    <div class="table-responsive border rounded">
+                        <table class="table table-sm table-hover align-middle mb-0">
+                            <thead class="table-light">
                                 <tr>
-                                    <td colspan="10" class="text-center text-muted">Seçilen dönemde üretim fişi bulunamadı.</td>
+                                    <th>Tarih / Fiş</th>
+                                    <th>Mamul</th>
+                                    <th>Hammadde</th>
+                                    <th class="text-end">KG</th>
+                                    <th class="text-end">Pay %</th>
+                                    @if (isAll)
+                                    {
+                                        <th class="text-end">Yönetim Giderleri</th>
+                                        @if (hasPosted)
+                                        {
+                                            <th class="text-end">Stoğa Yazılan Yön. Gid.</th>
+                                        }
+                                        <th class="text-end">Üretim Giderleri</th>
+                                        <th class="text-end">Toplam</th>
+                                        <th class="text-end">Üretilen</th>
+                                        <th class="text-end">Birim Maliyet</th>
+                                    }
+                                    else
+                                    {
+                                        @foreach (var t in types)
+                                        {
+                                            <th class="text-end">@t.Name</th>
+                                        }
+                                        <th class="text-end">Toplam</th>
+                                    }
                                 </tr>
-                            }
-                            @foreach (var row in Model.Rows)
+                            </thead>
+                            <tbody>
+                                @if (Model.Lines.Count == 0)
+                                {
+                                    <tr><td colspan="13" class="text-center text-muted">Seçilen şube ve dönemde üretim fişi bulunamadı.</td></tr>
+                                }
+                                @foreach (var line in Model.Lines)
+                                {
+                                    <tr>
+                                        <td class="text-nowrap">@line.ProductionDate.ToString("dd.MM.yyyy")<br /><span class="text-muted small">@line.VoucherNo</span></td>
+                                        <td>@line.ProductName</td>
+                                        <td>@line.RawMaterialName</td>
+                                        <td class="text-end">@Kg(line.Weight)</td>
+                                        <td class="text-end">@line.SharePercent.ToString(oranFormat, CultureInfo.InvariantCulture)</td>
+                                        @if (isAll)
+                                        {
+                                            <td class="text-end">@Amt(line.ExpenseTotal)</td>
+                                            @if (hasPosted)
+                                            {
+                                                <td class="text-end">@Amt(line.PostedOverhead)</td>
+                                            }
+                                            <td class="text-end">@Amt(line.RawMaterialCost)</td>
+                                            <td class="text-end fw-semibold">@Amt(line.Total)</td>
+                                            <td class="text-end text-nowrap">@Qty(line.ProductQuantity) @line.ProductUnitCode</td>
+                                            <td class="text-end fw-semibold">@Unit(line.UnitCost)</td>
+                                        }
+                                        else
+                                        {
+                                            @for (var i = 0; i < types.Length; i++)
+                                            {
+                                                <td class="text-end">@Amt(line.Expenses[i])</td>
+                                            }
+                                            <td class="text-end fw-semibold">@Amt(line.ExpenseTotal)</td>
+                                        }
+                                    </tr>
+                                }
+                            </tbody>
+                            @if (Model.Lines.Count > 0)
                             {
-                                <tr>
-                                    <td>@row.ProductCode - @row.ProductName</td>
-                                    <td class="text-end">@Qty(row.RawMaterialQuantity)</td>
-                                    <td class="text-end">@Amt(row.RawMaterialCost)</td>
-                                    <td class="text-end text-nowrap">@Qty(row.ProducedQuantity) @row.UnitCode</td>
-                                    <td class="text-end">@row.SharePercent.ToString("0.00", CultureInfo.InvariantCulture)</td>
-                                    <td class="text-end">@Amt(row.DistributedExpense)</td>
-                                    <td class="text-end">@Amt(row.TotalCost)</td>
-                                    <td class="text-end text-muted">@Unit(row.RawMaterialUnitCost)</td>
-                                    <td class="text-end text-muted">@Unit(row.ExpenseUnitCost)</td>
-                                    <td class="text-end fw-semibold">@Unit(row.UnitCost)</td>
-                                </tr>
+                                <tfoot>
+                                    <tr class="table-light fw-semibold">
+                                        <td colspan="3" class="text-end">Toplam</td>
+                                        <td class="text-end">@Kg(Model.TotalWeight)</td>
+                                        <td></td>
+                                        @if (isAll)
+                                        {
+                                            <td class="text-end">@Amt(Model.Lines.Sum(x => x.ExpenseTotal))</td>
+                                            @if (hasPosted)
+                                            {
+                                                <td class="text-end">@Amt(Model.Lines.Sum(x => x.PostedOverhead))</td>
+                                            }
+                                            <td class="text-end">@Amt(Model.Lines.Sum(x => x.RawMaterialCost))</td>
+                                            <td class="text-end">@Amt(Model.Lines.Sum(x => x.Total))</td>
+                                            <td colspan="2"></td>
+                                        }
+                                        else
+                                        {
+                                            @for (var i = 0; i < types.Length; i++)
+                                            {
+                                                var idx = i;
+                                                <td class="text-end">@Amt(Model.Lines.Sum(x => x.Expenses[idx]))</td>
+                                            }
+                                            <td class="text-end">@Amt(Model.Lines.Sum(x => x.ExpenseTotal))</td>
+                                        }
+                                    </tr>
+                                </tfoot>
                             }
-                        </tbody>
-                        @if (Model.Rows.Count > 0)
+                        </table>
+                    </div>
+                    <p class="small text-muted mt-2 mb-0">
+                        @if (isAll)
                         {
-                            <tfoot>
-                                <tr class="table-light fw-semibold">
-                                    <td class="text-end">Toplam</td>
-                                    <td class="text-end">@Qty(Model.TotalRawMaterialQuantity)</td>
-                                    <td class="text-end">@Amt(Model.TotalRawMaterialCost)</td>
-                                    <td class="text-end">@Qty(Model.TotalProducedQuantity)</td>
-                                    <td class="text-end">100.00</td>
-                                    <td class="text-end">@Amt(Model.TotalDistributedExpense)</td>
-                                    <td class="text-end">@Amt(Model.TotalCost)</td>
-                                    <td colspan="2"></td>
-                                    <td class="text-end">@Unit(totalUnit)</td>
-                                </tr>
-                            </tfoot>
+                            <text>Üretim Giderleri = satırın hammadde maliyeti (eski raporda stok toplamı her satıra yazılıyordu, düzeltildi). Birim Maliyet = Toplam / Üretilen.</text>
                         }
-                    </table>
+                        else
+                        {
+                            <text>Her gider türü satırın KG payına göre dağıtılır; kuruş farkı en büyük satıra eklenir.</text>
+                        }
+                        Yönetim Gideri Stok Dağıtımı ile mamüle zaten yazılmış giderler burada yeniden dağıtılmaz.
+                    </p>
                 </div>
-                <p class="small text-muted mt-2 mb-0">
-                    Birim Maliyet = (Hammadde Maliyeti + Gider Payı) / Üretilen Miktar. Gider payı, seçilen dağıtım anahtarına
-                    (@Model.DistributionKey) göre paylaştırılır. Hammadde maliyeti üretim fişlerindeki hammadde tutarlarıdır.
-                    Şube seçimi yalnızca üretim fişlerini süzer; giderler şube ayrımı olmadan alınır.
-                </p>
             </div>
         </div>
     </div>
-</div>
+}

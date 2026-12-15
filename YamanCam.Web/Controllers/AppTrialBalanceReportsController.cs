@@ -13,6 +13,9 @@ namespace YamanCam.Web.Controllers;
 ///   Toplam Borç/Alacak = bitiş tarihine kadarki tüm hareketler (devir dahil)
 ///   Borç/Alacak Bakiye = Toplam Borç - Toplam Alacak
 /// Seviye: hesap kartındaki LevelNo; boşsa koddaki nokta sayısı + 1.
+/// Şube seçilirse yalnızca o şubenin hareketleri (devir dahil) alınır. Hesap kodu aralığı
+/// eski Mizan.fr3'teki "HesapKodu BETWEEN" gibi başlangıç ve bitiş dahildir; ayrıca bitiş
+/// kodunun alt hesapları da kapsanır (100 - 199 aralığına 199.01 de girer).
 /// </summary>
 public class AppTrialBalanceReportsController : Controller
 {
@@ -38,7 +41,9 @@ public class AppTrialBalanceReportsController : Controller
         DateTime? startDate,
         DateTime? endDate,
         int? maxLevel,
-        string? codePrefix,
+        int? workPlaceId,
+        string? codeFrom,
+        string? codeTo,
         bool showZero = false)
     {
         var denied = await EnsureAdmin();
@@ -56,7 +61,16 @@ public class AppTrialBalanceReportsController : Controller
         }
 
         var endExclusive = end.AddDays(1);
-        codePrefix = string.IsNullOrWhiteSpace(codePrefix) ? null : codePrefix.Trim();
+        codeFrom = string.IsNullOrWhiteSpace(codeFrom) ? null : codeFrom.Trim();
+        codeTo = string.IsNullOrWhiteSpace(codeTo) ? null : codeTo.Trim();
+        if (codeFrom is not null && codeTo is not null && string.CompareOrdinal(codeFrom, codeTo) > 0)
+        {
+            (codeFrom, codeTo) = (codeTo, codeFrom);
+        }
+
+        bool InRange(string code) =>
+            (codeFrom is null || string.CompareOrdinal(code, codeFrom) >= 0)
+            && (codeTo is null || string.CompareOrdinal(code, codeTo) <= 0 || AccountMovementService.IsInScope(codeTo, code));
 
         var accounts = await _context.AppAccountPlans.AsNoTracking()
             .OrderBy(x => x.AccountCode)
@@ -66,6 +80,7 @@ public class AppTrialBalanceReportsController : Controller
 
         var movements = (await _accountMovementService.BuildMovementsAsync())
             .Where(x => x.Date < endExclusive && codeById.ContainsKey(x.AccountId))
+            .Where(x => !workPlaceId.HasValue || x.WorkPlaceId == workPlaceId.Value)
             .ToList();
 
         /* Hesap bazında doğrudan toplamlar */
@@ -89,7 +104,7 @@ public class AppTrialBalanceReportsController : Controller
         var rows = new List<AppTrialBalanceRowViewModel>();
         foreach (var account in accounts)
         {
-            if (codePrefix is not null && !AccountMovementService.IsInScope(codePrefix, account.AccountCode))
+            if (!InRange(account.AccountCode))
             {
                 continue;
             }
@@ -130,7 +145,7 @@ public class AppTrialBalanceReportsController : Controller
             rows.Add(row);
         }
 
-        var totalScope = direct.Where(d => codePrefix is null || AccountMovementService.IsInScope(codePrefix, d.Code)).ToList();
+        var totalScope = direct.Where(d => InRange(d.Code)).ToList();
 
         var vm = new AppTrialBalanceReportViewModel
         {
@@ -138,7 +153,10 @@ public class AppTrialBalanceReportsController : Controller
             EndDate = end,
             MaxLevel = maxLevel,
             ShowZero = showZero,
-            CodePrefix = codePrefix,
+            WorkPlaceId = workPlaceId,
+            CodeFrom = codeFrom,
+            CodeTo = codeTo,
+            WorkPlaceOptions = await AppProductionYieldReportsController.WorkPlaceOptionsAsync(_context),
             LevelOptions = accounts
                 .Select(x => LevelOf(x.LevelNo, x.AccountCode))
                 .Distinct()

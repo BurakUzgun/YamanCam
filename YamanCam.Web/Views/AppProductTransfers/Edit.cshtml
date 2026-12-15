@@ -127,6 +127,10 @@
                     </tbody>
                 </table>
             </div>
+            <div class="form-text mb-2">
+                Birim fiyat, stok seçilince çıkan şubenin fiş tarihindeki ortalama maliyetiyle dolar; değiştirilebilir.
+                Boş (0) bırakılırsa kayıtta ortalama maliyet yazılır.
+            </div>
             <div class="d-flex gap-2 mb-4">
                 <button type="button" class="btn btn-sm btn-outline-secondary" id="addLineBtn">Satır Ekle</button>
                 <button type="button" class="btn btn-sm btn-outline-danger" id="removeLastLineBtn">Satır Sil</button>
@@ -163,6 +167,7 @@
 
 @section Scripts {
     <partial name="_ValidationScriptsPartial" />
+    <script src="~/js/transfer-unit-cost.js" asp-append-version="true"></script>
     <script>
         (function () {
             var linesBody = document.getElementById('linesBody');
@@ -282,8 +287,21 @@
                     '<td class="text-center"><button type="button" class="btn btn-sm btn-outline-danger line-remove">&times;</button></td>';
                 linesBody.appendChild(tr);
                 bindRowEvents(tr);
+                if (unitCost) unitCost.bindRow(tr);
                 recalcAll();
             }
+
+            var unitCost = window.TransferUnitCost.init({
+                url: '@Url.Action("UnitCost")',
+                transferId: @Model.RecId,
+                stockSelector: '.line-out-stock',
+                priceDec: priceDec,
+                qtyDec: @qtyDec,
+                onChanged: function (row) {
+                    recalcRow(row);
+                    updateSummary();
+                }
+            });
 
             linesBody.querySelectorAll('tr.line-row').forEach(bindRowEvents);
             addBtn.addEventListener('click', addRow);

@@ -66,6 +66,7 @@ public class AppSalesInvoicesController : Controller
                 WorkPlaceName = x.WorkPlace != null ? x.WorkPlace.WorkPlaceName : null,
                 AccountName = x.Account != null ? x.Account.AccountName : null,
                 Description = x.Description,
+                SpecialCode = x.SpecialCode,
                 CurrencyCode = x.CurrencyCode,
                 ExchangeRate = x.ExchangeRate,
                 TotalAmount = x.TotalAmount,
@@ -327,6 +328,7 @@ public class AppSalesInvoicesController : Controller
                 x.RecId,
                 x.StockCode,
                 x.StockName,
+                x.StockUnitId,
                 VatRate = x.SalesVat != null ? x.SalesVat.VatRate : (decimal?)null
             })
             .ToListAsync();
@@ -338,6 +340,25 @@ public class AppSalesInvoicesController : Controller
         ViewData["StockVatRates"] = stocks.ToDictionary(
             x => x.RecId.ToString(CultureInfo.InvariantCulture),
             x => x.VatRate ?? 0m);
+
+        /* Stok seçilince satır birimi stok kartındaki birimle dolar. */
+        ViewData["StockUnits"] = stocks
+            .Where(x => x.StockUnitId.HasValue)
+            .ToDictionary(
+                x => x.RecId.ToString(CultureInfo.InvariantCulture),
+                x => x.StockUnitId!.Value.ToString(CultureInfo.InvariantCulture));
+
+        /* Pasif birim, yalnızca bu faturada seçiliyse listede kalır. */
+        var usedUnitIds = vm.Lines.Where(l => l.StockUnitId.HasValue).Select(l => l.StockUnitId!.Value).ToList();
+        var stockUnits = await _context.AppStockUnits.AsNoTracking()
+            .Where(x => x.IsActive != false || usedUnitIds.Contains(x.RecId))
+            .OrderBy(x => x.UnitCode)
+            .Select(x => new { x.RecId, x.UnitCode, x.UnitName })
+            .ToListAsync();
+
+        vm.StockUnitOptions = stockUnits
+            .Select(x => new SelectListItem($"{x.UnitCode} - {x.UnitName}", x.RecId.ToString(CultureInfo.InvariantCulture)))
+            .ToList();
 
         var withholdingDefinitions = await _context.AppVatWithholdingDefinitions.AsNoTracking()
             .Where(x => x.IsActive != false)
@@ -417,6 +438,22 @@ public class AppSalesInvoicesController : Controller
                 ModelState.AddModelError($"Lines[{i}].StockId", "Geçerli bir malzeme seçilmelidir.");
             }
 
+            if (line.StockUnitId.HasValue)
+            {
+                if (!await _context.AppStockUnits.AnyAsync(x => x.RecId == line.StockUnitId.Value))
+                {
+                    ModelState.AddModelError($"Lines[{i}].StockUnitId", "Geçersiz birim seçildi.");
+                }
+            }
+            else if (line.StockId > 0)
+            {
+                /* Birim seçilmemişse stok kartındaki birim yazılır. */
+                line.StockUnitId = await _context.AppStocks.AsNoTracking()
+                    .Where(x => x.RecId == line.StockId)
+                    .Select(x => x.StockUnitId)
+                    .FirstOrDefaultAsync();
+            }
+
             if (line.Quantity <= 0)
             {
                 ModelState.AddModelError($"Lines[{i}].Quantity", "Miktar sıfırdan büyük olmalıdır.");
@@ -425,6 +462,11 @@ public class AppSalesInvoicesController : Controller
             if (line.UnitPrice < 0)
             {
                 ModelState.AddModelError($"Lines[{i}].UnitPrice", "Birim fiyat negatif olamaz.");
+            }
+
+            if (line.DiscountRate is < 0 or > 100)
+            {
+                ModelState.AddModelError($"Lines[{i}].DiscountRate", "İndirim oranı 0-100 arasında olmalıdır.");
             }
 
             if (line.VatRate < 0)
@@ -443,7 +485,11 @@ public class AppSalesInvoicesController : Controller
                 ModelState.AddModelError($"Lines[{i}].WithholdingRate", "Tevkifat oranı 0-100 arasında olmalıdır.");
             }
 
-            line.NetAmount = Math.Round(line.Quantity * line.UnitPrice, 10, MidpointRounding.AwayFromZero);
+            /* İndirim birim fiyata uygulanır (eski sistemdeki İnd. Oran); KDV ve tevkifat
+               indirim düşülmüş net tutar üzerinden hesaplanır. */
+            var grossAmount = Math.Round(line.Quantity * line.UnitPrice, 10, MidpointRounding.AwayFromZero);
+            line.DiscountAmount = Math.Round(grossAmount * line.DiscountRate / 100m, 10, MidpointRounding.AwayFromZero);
+            line.NetAmount = grossAmount - line.DiscountAmount;
             line.VatAmount = Math.Round(line.NetAmount * line.VatRate / 100m, 10, MidpointRounding.AwayFromZero);
             line.WithholdingAmount = Math.Round(line.VatAmount * line.WithholdingRate / 100m, 10, MidpointRounding.AwayFromZero);
             line.NetVatAmount = line.VatAmount - line.WithholdingAmount;
@@ -451,12 +497,14 @@ public class AppSalesInvoicesController : Controller
         }
 
         vm.NetAmount = vm.Lines.Sum(x => x.NetAmount);
+        vm.DiscountAmount = vm.Lines.Sum(x => x.DiscountAmount);
         vm.VatAmount = vm.Lines.Sum(x => x.VatAmount);
         vm.WithholdingAmount = vm.Lines.Sum(x => x.WithholdingAmount);
         vm.NetVatAmount = vm.VatAmount - vm.WithholdingAmount;
         vm.TotalAmount = vm.NetAmount + vm.NetVatAmount;
 
         vm.NetAmountTRY = Math.Round(vm.NetAmount * vm.ExchangeRate, 10, MidpointRounding.AwayFromZero);
+        vm.DiscountAmountTRY = Math.Round(vm.DiscountAmount * vm.ExchangeRate, 10, MidpointRounding.AwayFromZero);
         vm.VatAmountTRY = Math.Round(vm.VatAmount * vm.ExchangeRate, 10, MidpointRounding.AwayFromZero);
         vm.WithholdingAmountTRY = Math.Round(vm.WithholdingAmount * vm.ExchangeRate, 10, MidpointRounding.AwayFromZero);
         vm.NetVatAmountTRY = vm.VatAmountTRY - vm.WithholdingAmountTRY;
@@ -480,9 +528,12 @@ public class AppSalesInvoicesController : Controller
             WorkPlaceId = entity.WorkPlaceId,
             AccountId = entity.AccountId,
             Description = entity.Description,
+            SpecialCode = entity.SpecialCode,
             CurrencyCode = entity.CurrencyCode,
             ExchangeRate = entity.ExchangeRate,
             NetAmount = entity.NetAmount,
+            DiscountAmount = entity.DiscountAmount,
+            DiscountAmountTRY = entity.DiscountAmountTRY,
             VatAmount = entity.VatAmount,
             WithholdingAmount = entity.WithholdingAmount,
             NetVatAmount = entity.NetVatAmount,
@@ -499,9 +550,12 @@ public class AppSalesInvoicesController : Controller
                     RecId = x.RecId,
                     LineNo = x.LineNo,
                     StockId = x.StockId,
+                    StockUnitId = x.StockUnitId,
                     Description = x.Description,
                     Quantity = x.Quantity,
                     UnitPrice = x.UnitPrice,
+                    DiscountRate = x.DiscountRate,
+                    DiscountAmount = x.DiscountAmount,
                     VatRate = x.VatRate,
                     WithholdingDefinitionId = x.WithholdingDefinitionId,
                     WithholdingRate = x.WithholdingRate,
@@ -524,9 +578,12 @@ public class AppSalesInvoicesController : Controller
         entity.WorkPlaceId = vm.WorkPlaceId;
         entity.AccountId = vm.AccountId;
         entity.Description = string.IsNullOrWhiteSpace(vm.Description) ? null : vm.Description.Trim();
+        entity.SpecialCode = string.IsNullOrWhiteSpace(vm.SpecialCode) ? null : vm.SpecialCode.Trim();
         entity.CurrencyCode = vm.CurrencyCode;
         entity.ExchangeRate = vm.ExchangeRate;
         entity.NetAmount = vm.NetAmount;
+        entity.DiscountAmount = vm.DiscountAmount;
+        entity.DiscountAmountTRY = vm.DiscountAmountTRY;
         entity.VatAmount = vm.VatAmount;
         entity.WithholdingAmount = vm.WithholdingAmount;
         entity.NetVatAmount = vm.NetVatAmount;
@@ -546,9 +603,12 @@ public class AppSalesInvoicesController : Controller
             {
                 LineNo = line.LineNo,
                 StockId = line.StockId,
+                StockUnitId = line.StockUnitId,
                 Description = string.IsNullOrWhiteSpace(line.Description) ? null : line.Description.Trim(),
                 Quantity = line.Quantity,
                 UnitPrice = line.UnitPrice,
+                DiscountRate = line.DiscountRate,
+                DiscountAmount = line.DiscountAmount,
                 VatRate = line.VatRate,
                 WithholdingDefinitionId = line.WithholdingDefinitionId,
                 WithholdingRate = line.WithholdingRate,
@@ -566,9 +626,9 @@ public class AppSalesInvoicesController : Controller
     {
         var sb = new StringBuilder();
         sb.Append($"No={entity.InvoiceNo}, Tarih={entity.InvoiceDate:yyyy-MM-dd}, IslemTarihi={entity.TransactionDate:yyyy-MM-dd}");
-        sb.Append($", CariId={entity.AccountId}, SubeId={entity.WorkPlaceId}");
+        sb.Append($", CariId={entity.AccountId}, SubeId={entity.WorkPlaceId}, OzelKod={entity.SpecialCode}");
         sb.Append($", Doviz={entity.CurrencyCode}, Kur={entity.ExchangeRate}");
-        sb.Append($", Tevkifat={entity.WithholdingAmount}");
+        sb.Append($", Indirim={entity.DiscountAmount}, Tevkifat={entity.WithholdingAmount}");
         sb.Append($", ToplamDoviz={entity.TotalAmount}, ToplamTL={entity.TotalAmountTRY}");
         sb.Append($", SatirSayisi={entity.Lines.Count}");
         sb.Append($", IsActive={entity.IsActive == true}");

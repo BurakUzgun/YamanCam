@@ -34,6 +34,9 @@ public class AppStock
 
     public int? MergeStockId { get; set; }
 
+    /// <summary>Stok Ek Bilgi (App_StockExtraInfo) bağlantısı.</summary>
+    public int? ExtraInfoId { get; set; }
+
     public bool? IsActive { get; set; }
 
     public DateTime? CreatedDate { get; set; }
@@ -52,4 +55,7 @@ public class AppStock
 
     [ForeignKey(nameof(MergeStockId))]
     public AppStock? MergeStock { get; set; }
+
+    [ForeignKey(nameof(ExtraInfoId))]
+    public AppStockExtraInfo? ExtraInfo { get; set; }
 }

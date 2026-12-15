@@ -46,6 +46,7 @@ public class AccountMovementService : IAccountMovementService
                 l.Voucher.RecId,
                 l.Voucher.VoucherNo,
                 CompanyName = l.Voucher.Company != null ? l.Voucher.Company.CompanyName : null,
+                l.Voucher.WorkPlaceId,
                 WorkPlaceName = l.Voucher.WorkPlace != null ? l.Voucher.WorkPlace.WorkPlaceName : null,
                 LineDescription = l.Description,
                 VoucherDescription = l.Voucher.Description,
@@ -70,6 +71,7 @@ public class AccountMovementService : IAccountMovementService
                 SourceLineNo = l.LineNo,
                 DocumentNo = l.VoucherNo,
                 CompanyName = l.CompanyName,
+                WorkPlaceId = l.WorkPlaceId,
                 WorkPlaceName = l.WorkPlaceName,
                 Description = l.LineDescription ?? l.VoucherDescription,
                 DebitAmount = l.DebitAmount,
@@ -92,6 +94,7 @@ public class AccountMovementService : IAccountMovementService
                 x.IsReturn,
                 x.Description,
                 CompanyName = x.Company != null ? x.Company.CompanyName : null,
+                x.WorkPlaceId,
                 WorkPlaceName = x.WorkPlace != null ? x.WorkPlace.WorkPlaceName : null,
                 x.CurrencyCode,
                 x.ExchangeRate,
@@ -113,6 +116,7 @@ public class AccountMovementService : IAccountMovementService
                 SourceRecId = x.RecId,
                 DocumentNo = x.InvoiceNo,
                 CompanyName = x.CompanyName,
+                WorkPlaceId = x.WorkPlaceId,
                 WorkPlaceName = x.WorkPlaceName,
                 Description = x.Description,
                 DebitAmount = isDebit ? x.TotalAmountTRY : 0m,
@@ -135,6 +139,7 @@ public class AccountMovementService : IAccountMovementService
                 x.IsReturn,
                 x.Description,
                 CompanyName = x.Company != null ? x.Company.CompanyName : null,
+                x.WorkPlaceId,
                 WorkPlaceName = x.WorkPlace != null ? x.WorkPlace.WorkPlaceName : null,
                 x.CurrencyCode,
                 x.ExchangeRate,
@@ -156,6 +161,7 @@ public class AccountMovementService : IAccountMovementService
                 SourceRecId = x.RecId,
                 DocumentNo = x.InvoiceNo,
                 CompanyName = x.CompanyName,
+                WorkPlaceId = x.WorkPlaceId,
                 WorkPlaceName = x.WorkPlaceName,
                 Description = x.Description,
                 DebitAmount = isDebit ? x.TotalAmountTRY : 0m,
@@ -176,6 +182,7 @@ public class AccountMovementService : IAccountMovementService
                 x.InvoiceNo,
                 x.InvoiceDate,
                 x.InvoiceKind,
+                x.WorkPlaceId,
                 WorkPlaceName = x.WorkPlace != null ? x.WorkPlace.WorkPlaceName : null,
                 x.CurrencyCode,
                 x.ExchangeRate,
@@ -195,6 +202,7 @@ public class AccountMovementService : IAccountMovementService
                 SourceController = AppAccountMovementSources.ControllerFor(AppAccountMovementSources.Freight),
                 SourceRecId = x.RecId,
                 DocumentNo = x.InvoiceNo,
+                WorkPlaceId = x.WorkPlaceId,
                 WorkPlaceName = x.WorkPlaceName,
                 Description = x.InvoiceKind,
                 CreditAmount = x.TotalAmount,
@@ -207,26 +215,62 @@ public class AccountMovementService : IAccountMovementService
         return movements;
     }
 
-    public async Task<AppAccountStatementViewModel?> BuildStatementAsync(int accountId, DateTime? startDate, DateTime? endDate)
+    public async Task<AppAccountStatementViewModel?> BuildStatementAsync(int accountId, DateTime? startDate, DateTime? endDate, int? workPlaceId = null)
     {
-        var account = await _context.AppAccountPlans.AsNoTracking().FirstOrDefaultAsync(x => x.RecId == accountId);
-        if (account is null)
+        var list = await BuildStatementsAsync(new[] { accountId }, startDate, endDate, workPlaceId);
+        return list.FirstOrDefault();
+    }
+
+    public async Task<List<AppAccountStatementViewModel>> BuildStatementsAsync(
+        IReadOnlyList<int> accountIds,
+        DateTime? startDate,
+        DateTime? endDate,
+        int? workPlaceId = null)
+    {
+        var result = new List<AppAccountStatementViewModel>();
+        if (accountIds.Count == 0)
         {
-            return null;
+            return result;
         }
 
-        var scopeAccounts = await _context.AppAccountPlans.AsNoTracking()
-            .Where(x => x.AccountCode.StartsWith(account.AccountCode))
-            .Select(x => new { x.RecId, x.AccountCode, x.AccountName })
+        var allAccounts = await _context.AppAccountPlans.AsNoTracking()
+            .Select(x => new AccountInfo(x.RecId, x.AccountCode, x.AccountName, x.CurrencyCode))
             .ToListAsync();
-        var accountMap = scopeAccounts.ToDictionary(x => x.RecId);
+        var accountById = allAccounts.ToDictionary(x => x.RecId);
 
-        var start = startDate?.Date;
+        // Her istenen hesabın kapsamı (kendisi + kodu kendi koduyla başlayan alt hesaplar).
+        var requested = accountIds.Distinct().Where(accountById.ContainsKey).Select(id => accountById[id]).ToList();
+        var scopes = requested.ToDictionary(
+            a => a.RecId,
+            a => allAccounts.Where(x => IsInScope(a.AccountCode, x.AccountCode)).ToDictionary(x => x.RecId));
+
+        var neededIds = scopes.Values.SelectMany(x => x.Keys).Distinct().ToList();
         var endExclusive = endDate?.Date.AddDays(1);
 
-        var movements = OrderMovements((await BuildMovementsAsync(accountMap.Keys.ToList()))
-            .Where(x => endExclusive is null || x.Date < endExclusive.Value));
+        var movements = OrderMovements((await BuildMovementsAsync(neededIds))
+            .Where(x => endExclusive is null || x.Date < endExclusive.Value)
+            .Where(x => workPlaceId is null || x.WorkPlaceId == workPlaceId));
+        var movementsByAccount = movements.ToLookup(x => x.AccountId);
 
+        foreach (var account in requested)
+        {
+            var scope = scopes[account.RecId];
+            var accountMovements = OrderMovements(scope.Keys.SelectMany(id => movementsByAccount[id]));
+            result.Add(BuildStatement(account, scope, accountMovements, startDate?.Date, endDate?.Date));
+        }
+
+        return result;
+    }
+
+    private sealed record AccountInfo(int RecId, string AccountCode, string AccountName, string? CurrencyCode);
+
+    private static AppAccountStatementViewModel BuildStatement(
+        AccountInfo account,
+        IReadOnlyDictionary<int, AccountInfo> accountMap,
+        List<AppAccountMovement> movements,
+        DateTime? start,
+        DateTime? end)
+    {
         var accountCurrency = string.IsNullOrWhiteSpace(account.CurrencyCode) ? null : account.CurrencyCode.Trim().ToUpperInvariant();
         var hasCurrencyBalance = !IsTry(accountCurrency);
         decimal CurrencyNet(AppAccountMovement m) =>
@@ -282,11 +326,11 @@ public class AccountMovementService : IAccountMovementService
             AccountId = account.RecId,
             AccountCode = account.AccountCode,
             AccountName = account.AccountName,
-            IsGroupAccount = scopeAccounts.Count > 1,
+            IsGroupAccount = accountMap.Count > 1,
             AccountCurrencyCode = accountCurrency,
             HasCurrencyBalance = hasCurrencyBalance,
             StartDate = start,
-            EndDate = endDate?.Date,
+            EndDate = end,
             OpeningBalance = openingBalance,
             OpeningCurrencyBalance = openingCurrencyBalance,
             TotalDebit = items.Sum(x => x.DebitAmount),

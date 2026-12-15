@@ -4,9 +4,9 @@ using System.ComponentModel.DataAnnotations.Schema;
 namespace YamanCam.Web.Models;
 
 /// <summary>
-/// Stokları Birleştir işlemi kaydı. Seçilen dönem ve şube için stokları birleştirme işleminin
-/// izini tutar. <see cref="PeriodDate"/> kullanıcının verdiği dönem tarihi,
-/// <see cref="ProcessDate"/> işlemin fiilen çalıştırıldığı tarihtir.
+/// Stokları Birleştir işlemi kaydı. <see cref="PeriodDate"/> birleştirme tarihi (o gün sonu
+/// itibarıyla bakiyeler alınır), <see cref="ProcessDate"/> işlemin fiilen çalıştırıldığı
+/// tarihtir. Aktarılan bakiyeler <see cref="Lines"/> satırlarında tutulur.
 /// </summary>
 [Table("App_StockMerge")]
 public class AppStockMerge
@@ -28,4 +28,6 @@ public class AppStockMerge
 
     [ForeignKey(nameof(WorkPlaceId))]
     public AppWorkPlace? WorkPlace { get; set; }
+
+    public List<AppStockMergeLine> Lines { get; set; } = new();
 }

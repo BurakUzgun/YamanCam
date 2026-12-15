@@ -16,6 +16,7 @@
     int Dec(string key) => NumberFormatHelper.Get(kusurat, key);
     var amountDec = Dec($"Yeni {entityLabel} Tutar");
     var totalDec = Dec($"Yeni {entityLabel} Toplam");
+    var tryDec = NumberFormatHelper.Get(kusurat, $"Yeni {entityLabel} TL Tutar", 2);
     var isForeign = !string.Equals(Model.CurrencyCode, "TRY", StringComparison.OrdinalIgnoreCase);
 }
 
@@ -201,6 +202,10 @@
             <div class="d-flex flex-wrap gap-2 mt-2">
                 <button type="submit" class="btn btn-primary">Kaydet</button>
                 <a asp-action="Index" class="btn btn-outline-secondary">Vazgeç</a>
+                @if (Model.RecId > 0)
+                {
+                    <a asp-controller="AppDocumentPrints" asp-action="Index" asp-route-type="@(voucherType.ToLowerInvariant())" asp-route-id="@Model.RecId" target="_blank" class="btn btn-outline-dark">Yazdır</a>
+                }
             </div>
         </form>
 
@@ -242,7 +247,7 @@
             }
 
             function formatTry(value) {
-                return value.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                return value.toLocaleString('tr-TR', { minimumFractionDigits: @tryDec, maximumFractionDigits: @tryDec });
             }
 
             function refresh() {

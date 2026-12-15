@@ -6,6 +6,8 @@ public class AppStockMergeListItemViewModel
     public DateTime PeriodDate { get; set; }
     public string? WorkPlaceName { get; set; }
     public DateTime ProcessDate { get; set; }
+    public int LineCount { get; set; }
+    public decimal TotalAmount { get; set; }
 }
 
 public class AppStockMergeListViewModel
